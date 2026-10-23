@@ -218,3 +218,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+mining/data/
+mining/data_v1/
+mining/data_v2/
+mining/data_v3.4/
+mining/data_v4/
+mining/data_v4.2/
+mining/data_v4.3/
+mining/data_v4.4/
