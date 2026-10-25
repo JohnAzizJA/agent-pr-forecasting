@@ -11,11 +11,14 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import time
 from datetime import timedelta
 
 import pandas as pd
 import requests
+
+os.environ.setdefault("GIT_TERMINAL_PROMPT", "0")  # never hang on a credential prompt (repo went private)
 
 WINDOW_DAYS = 183  # bug must be fixed within ~6 months of merge
 BUG_LABEL = re.compile(r"bug|regression|defect", re.I)
@@ -52,12 +55,42 @@ def git(path, *args, timeout=1800):
                           timeout=timeout, errors="replace").stdout
 
 
+MAX_REPO_MB = int(os.environ.get("MAX_REPO_MB", 1500))  # larger repos are deferred to a separate one-worker run
+CLONE_TIMEOUT = int(os.environ.get("CLONE_TIMEOUT", 3600))
+
+
+class Deferred(Exception):
+    """Repo too large for the main run; mined later with MINE_LARGE=1 (see RUN_MINING.md)."""
+
+
+def repo_size_mb(full_name, token):
+    """Size GitHub reports for the repo (all branches, so an upper bound for the clone); None if unknown."""
+    try:
+        r = requests.get(f"https://api.github.com/repos/{full_name}", timeout=30,
+                         headers={"Authorization": f"bearer {token}"} if token else {})
+        return r.json().get("size", 0) / 1024 if r.status_code == 200 else None
+    except (requests.RequestException, ValueError):
+        return None
+
+
 def clone(full_name, dest):
-    r = subprocess.run(["git", "-c", "core.longpaths=true", "clone", "--quiet", "--no-checkout", "--single-branch",
-                        f"https://github.com/{full_name}.git", dest],
-                       capture_output=True, text=True, timeout=3600)
-    if r.returncode != 0:
-        raise RuntimeError(f"clone failed: {r.stderr.strip()[:200]}")
+    """v4.5: stderr goes to a file and a timeout kills the whole process tree. subprocess.run(timeout=) on Windows killed
+    only git.exe; its helpers (git-remote-https, index-pack) kept the pipes open and the worker hung for hours."""
+    with tempfile.TemporaryFile() as err:
+        p = subprocess.Popen(["git", "-c", "core.longpaths=true", "clone", "--quiet", "--no-checkout", "--single-branch",
+                              f"https://github.com/{full_name}.git", dest], stdout=subprocess.DEVNULL, stderr=err)
+        try:
+            rc = p.wait(timeout=CLONE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+            else:
+                p.kill()
+            p.wait()
+            raise RuntimeError(f"clone timed out after {CLONE_TIMEOUT}s")
+        if rc != 0:
+            err.seek(0)
+            raise RuntimeError(f"clone failed: {err.read().decode(errors='replace').strip()[:200]}")
 
 
 def dump_commits(path, repo_id):
@@ -81,6 +114,8 @@ def dump_commits(path, repo_id):
                 files.append(dict(repo_id=repo_id, sha=sha, path=p,
                                   added=int(add) if add.isdigit() else None,
                                   deleted=int(dele) if dele.isdigit() else None))
+    if not commits:  # git log died (e.g. out of memory) or the clone is empty; fail loudly instead of a KeyError later
+        raise RuntimeError("git log returned no commits")
     return pd.DataFrame(commits), pd.DataFrame(files)
 
 
@@ -105,16 +140,31 @@ def find_landing(commits, targets):
     return pd.DataFrame(rows)
 
 
-def pr_commit_map(path, commits, landing):
+def pr_commit_map(path, commits, landing, pr_commits=None):
     """sha -> pr_id for every commit an agent PR brought to the default branch.
-    Squash/rebase: the landed commit itself. Merge commit: the merge plus its branch commits (M^1..M^2)."""
+    Squash: the landed commit. Merge commit: the merge plus its branch commits (M^1..M^2).
+    v4.5, with the PR's own commits from AIDev (pr_commits: pr_id, sha, subject): any of them found in history as is, and
+    rebase merges -- the landed commit carries one of the PR's commit subjects, so walk back along the first parent
+    while the subjects keep matching the PR's commits (before v4.5 only the last rebased commit was mapped)."""
     merges = set(commits.sha[commits.is_merge])
+    shas = set(commits.sha)
+    subject = dict(zip(commits.sha, commits.message.str.split("\n").str[0].str.strip()))
+    own = {} if pr_commits is None else {k: g for k, g in pr_commits.groupby("pr_id")}
     rows = []
     for l in landing.dropna(subset=["landed_sha"]).itertuples():
-        rows.append(dict(repo_id=l.repo_id, pr_id=l.pr_id, sha=l.landed_sha))
+        mapped = {l.landed_sha}
         if l.landed_sha in merges:
-            for s in git(path, "rev-list", f"{l.landed_sha}^1..{l.landed_sha}^2").split():
-                rows.append(dict(repo_id=l.repo_id, pr_id=l.pr_id, sha=s))
+            mapped |= set(git(path, "rev-list", f"{l.landed_sha}^1..{l.landed_sha}^2").split())
+        g = own.get(l.pr_id)
+        if g is not None:
+            mapped |= set(g.sha) & shas
+            pr_subjects = set(g.subject.fillna("").str.strip())
+            if len(g) > 1 and l.landed_sha not in merges and subject.get(l.landed_sha) in pr_subjects:
+                for s in git(path, "rev-list", "--first-parent", f"--max-count={len(g)}", l.landed_sha).split()[1:]:
+                    if subject.get(s) not in pr_subjects:
+                        break
+                    mapped.add(s)
+        rows += [dict(repo_id=l.repo_id, pr_id=l.pr_id, sha=s) for s in sorted(mapped)]
     return pd.DataFrame(rows, columns=["repo_id", "pr_id", "sha"])
 
 
@@ -157,20 +207,22 @@ def fetch_bug_issues(full_name, repo_id, token):
         if not d["pageInfo"]["hasNextPage"]:
             break
         after = d["pageInfo"]["endCursor"]
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=["repo_id", "issue_number", "labels", "closed_at", "closer_sha"])  # columns even when empty
 
 
-def find_bug_fixes(commits, files, landing, issues):
+def find_bug_fixes(commits, files, landing, issues, pr_map):
     """Bug-fix commits within the window after agent PRs, touching files those PRs changed.
     szz_needed: the fix touches a code file that an agent PR changed in the WINDOW_DAYS before it
-    (only those fixes can produce a label, so SZZ skips the rest)."""
+    (only those fixes can produce a label, so SZZ skips the rest). v4.5: files of every commit the PR brought in
+    (pr_map), not only of the landed commit."""
     landed = landing.dropna(subset=["landed_sha"])
     if landed.empty:
         return pd.DataFrame(columns=FIX_COLS)
     files_by_sha = files.groupby("sha").path.agg(set).to_dict()  # one lookup per commit, not a scan
     merged = {r.landed_sha: pd.Timestamp(r.merged_at).tz_localize("UTC") for r in landed.itertuples()}
+    pr_time = {r.pr_id: pd.Timestamp(r.merged_at).tz_localize("UTC") for r in landed.itertuples()}
     agent_file_times = {}  # file -> merge times of agent PRs that changed it
-    for sha, t in merged.items():
+    for sha, t in ((m.sha, pr_time[m.pr_id]) for m in pr_map.itertuples() if m.pr_id in pr_time):
         for p in files_by_sha.get(sha, ()):
             agent_file_times.setdefault(p, []).append(t)
             agent_file_times.setdefault("name:" + p.rsplit("/", 1)[-1], []).append(t)  # survives directory moves
@@ -287,7 +339,10 @@ def save(df, table, repo_id, out="data/mined"):
     df.to_parquet(f"{out}/{table}/{repo_id}.parquet", index=False)
 
 
-def mine(repo_id, full_name, targets, clone_dir, token):
+def mine(repo_id, full_name, targets, clone_dir, token, pr_commits=None):
+    size = repo_size_mb(full_name, token)
+    if size is not None and size > MAX_REPO_MB and not os.environ.get("MINE_LARGE"):
+        raise Deferred(f"{size:.0f} MB on GitHub (limit {MAX_REPO_MB} MB)")
     clone(full_name, clone_dir)
     commits, files = dump_commits(clone_dir, repo_id)
     landing = find_landing(commits, targets)
@@ -297,8 +352,8 @@ def mine(repo_id, full_name, targets, clone_dir, token):
     except Exception as e:  # keep mining with fix-message evidence only
         issues = pd.DataFrame(columns=["repo_id", "issue_number", "labels", "closed_at", "closer_sha"])
         issue_status = f"failed: {str(e)[:120]}"
-    fixes = find_bug_fixes(commits, files, landing, issues)
-    pr_map = pr_commit_map(clone_dir, commits, landing)
+    pr_map = pr_commit_map(clone_dir, commits, landing, pr_commits)
+    fixes = find_bug_fixes(commits, files, landing, issues, pr_map)
     if len(fixes):
         links, evidence, fix_diffs, failed = run_szz(clone_dir, fixes, pr_map, commits.sha[commits.is_merge])
     else:
@@ -310,5 +365,6 @@ def mine(repo_id, full_name, targets, clone_dir, token):
                      ("reverts", reverts)]:
         save(df, name, repo_id)
     return dict(issue_status=issue_status, commits=len(commits), landed=int(landing.landed_sha.notna().sum()), prs=len(landing),
+                pr_commits_mapped=len(pr_map),
                 bug_issues=len(issues), fixes=int(fixes.filtered_by.isna().sum()), fixes_filtered=int(fixes.filtered_by.notna().sum()),
                 agent_links=int(links.inducing_pr_id.notna().sum()) if len(links) else 0, **failed)
