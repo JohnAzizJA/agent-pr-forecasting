@@ -9,7 +9,7 @@ Mines git history + GitHub issues for repos in AIDev-7.6M and builds the post-me
 run_all.py            one command for the whole pipeline (keep at the root)
 src/                  the pipeline: select_targets, run, mine_repo, ma_szz, build_labels
                       plus progress.py (watch a run) and evaluate_links.py (score vs hand verdicts)
-config/               requirements.txt
+config/               requirements.txt (legacy mirror of pyproject.toml, for non-uv setups)
 data/                 everything generated (gitignored): mined/, labels/, check/, manifest.jsonl
 logs/                 run logs -- redirect here, e.g.  > logs/run_v5.txt
 results/              hand_verdicts.csv -- the human audit, the one result kept in git
@@ -23,7 +23,7 @@ read the same `data/`.
 
 ## Setup (once)
 1. Python 3.10+ and git 2.31+.
-2. `pip install -r config/requirements.txt`
+2. `uv sync`  (installs the exact versions in `uv.lock` into `.venv`)
 3. Each teammate creates a GitHub token: Settings > Developer settings > Personal access tokens >
    Fine-grained, "Public repositories (read-only)". Collect them:
    `export GITHUB_TOKENS=ghp_aaa,ghp_bbb,ghp_ccc`  (Windows PowerShell: `$env:GITHUB_TOKENS="..."`)

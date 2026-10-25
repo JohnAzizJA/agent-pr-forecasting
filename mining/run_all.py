@@ -50,7 +50,7 @@ def checks():
         try:
             __import__(mod); print(f"ok {mod}")
         except ImportError:
-            print(f"x {mod} missing: run  pip install -r config/requirements.txt"); ok = False
+            print(f"x {mod} missing: run  uv sync"); ok = False
     tokens = [t for t in os.environ.get("GITHUB_TOKENS", os.environ.get("GITHUB_TOKEN", "")).split(",") if t]
     if tokens:
         print(f"ok {len(tokens)} GitHub token(s)")

@@ -35,9 +35,12 @@ free — about 5 GB of working space is enough.
 
 Break any of these and the five shards cannot be combined into one dataset.
 
-1. **Everyone runs the same git commit.** The label rules live in the code. If
-   one student runs v4.4 rules and another v4.5, their labels are not
-   comparable. Agree a commit, and everyone checks out exactly that.
+1. **Everyone runs the same git commit, and `uv sync`.** The label rules live
+   in the code, so one student on v4.4 rules and another on v4.5 produces
+   labels that cannot be combined. `uv sync` installs the exact versions
+   pinned in `uv.lock`, so "same commit" also means the same pandas, duckdb
+   and pyarrow -- do not use `pip install`, which would resolve different
+   versions on each machine.
 2. **Everyone uses the same dataset pin.** It is already hardcoded:
    `select_targets.py` pins `87c6c3b38ecaf4d689ac9d88c1905af44480aae7` and
    records it in `data/dataset_revision.txt`. Do not pass `--revision`.
@@ -53,7 +56,7 @@ Break any of these and the five shards cannot be combined into one dataset.
 
 ```powershell
 cd D:\GP\agent-pr-forecasting\mining
-.venv\Scripts\python.exe src\make_shards.py --students 5
+uv run src\make_shards.py --students 5
 ```
 
 Writes `data/shards/shard_1.csv` … `shard_5.csv`, balanced by agent-PR count
@@ -79,7 +82,7 @@ git clone <repo-url> agent-pr-forecasting
 cd agent-pr-forecasting
 git checkout <the agreed commit>
 cd mining
-pip install -r config\requirements.txt
+uv sync
 ```
 
 Unzip the shared inputs into `mining/data/` so you have `data/mining_targets.parquet`,
@@ -98,7 +101,7 @@ cd D:\...\agent-pr-forecasting\mining
 $env:GITHUB_TOKENS="ghp_your_own_token"
 $env:CLONE_DIR="D:\clones"          # any drive with ~5 GB free
 $env:CLONE_TIMEOUT="2400"
-cmd /c ".venv\Scripts\python.exe src\run.py --repos data\shards\shard_<N>.csv --workers 2 > logs\shard_<N>.txt 2>&1"
+cmd /c "uv run src\run.py --repos data\shards\shard_<N>.csv --workers 2 > logs\shard_<N>.txt 2>&1"
 ```
 
 Note this calls `src/run.py` directly, **not `run_all.py`** — `run_all.py`
@@ -108,7 +111,7 @@ merged data.
 Watch it:
 
 ```powershell
-.venv\Scripts\python.exe src\progress.py --watch
+uv run src\progress.py --watch
 ```
 
 It is resumable. If it dies, rerun the same command — finished repos are
@@ -161,14 +164,14 @@ Get-Content incoming\manifests\manifest_*.jsonl | Add-Content data\manifest.json
 Then build the labels **once**, on the complete set:
 
 ```powershell
-.venv\Scripts\python.exe src\build_labels.py
-.venv\Scripts\python.exe src\evaluate_links.py
+uv run src\build_labels.py
+uv run src\evaluate_links.py
 ```
 
 ### Step 6 — verify the merge
 
 ```powershell
-.venv\Scripts\python.exe -c "import duckdb; print(duckdb.sql(\"SELECT COUNT(DISTINCT repo_id) repos, COUNT(*) prs FROM 'data/labels/post_merge.parquet'\"))"
+uv run python -c "import duckdb; print(duckdb.sql(\"SELECT COUNT(DISTINCT repo_id) repos, COUNT(*) prs FROM 'data/labels/post_merge.parquet'\"))"
 ```
 
 Check:
