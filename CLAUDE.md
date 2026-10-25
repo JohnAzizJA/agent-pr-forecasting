@@ -7,9 +7,9 @@ explains**; it never approves, blocks, or replaces the reviewer.
 This file is the verified state of the project. Everything here was read off
 disk or measured. Where a number is unknown it says so.
 
-Companion docs: **`HANDOFF.md`** (full context, code walkthrough, results) ·
-`mining/README.md` (how to run) · `mining/archive_v4.4/` (previous script
-version, for comparison).
+How to run the pipeline: `mining/README.md` and `mining/docs/RUN_MINING.md`.
+The v4.4 scripts and the earlier handoff/migration notes were removed once
+superseded; `git log` has them if a comparison is ever needed.
 
 ---
 

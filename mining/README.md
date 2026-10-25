@@ -14,7 +14,6 @@ data/                 everything generated (gitignored): mined/, labels/, check/
 logs/                 run logs -- redirect here, e.g.  > logs/run_v5.txt
 results/              hand_verdicts.csv -- the human audit, the one result kept in git
 docs/                 RUN_MINING.md
-archive/              v4.4/ (previous script version), run.py.bak, main.py (dead stub)
 pyproject.toml, uv.lock, .python-version, .venv/   must stay at the root for uv
 ```
 
