@@ -227,3 +227,15 @@ mining/data_v4/
 mining/data_v4.2/
 mining/data_v4.3/
 mining/data_v4.4/
+
+# mining outputs and logs
+mining/logs/
+**/__pycache__/
+
+# editor/session backups
+*.bak
+*.bak[0-9]
+
+# editor/session backups
+*.bak
+*.bak[0-9]

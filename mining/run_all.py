@@ -50,14 +50,26 @@ def checks():
         try:
             __import__(mod); print(f"ok {mod}")
         except ImportError:
-            print(f"x {mod} missing: run  pip install -r requirements.txt"); ok = False
+            print(f"x {mod} missing: run  pip install -r config/requirements.txt"); ok = False
     tokens = [t for t in os.environ.get("GITHUB_TOKENS", os.environ.get("GITHUB_TOKEN", "")).split(",") if t]
     if tokens:
         print(f"ok {len(tokens)} GitHub token(s)")
     else:
         print("! no GITHUB_TOKENS set: bug-labeled issues will be skipped (commit messages only)")
-    free = shutil.disk_usage(os.environ.get("CLONE_DIR") or HERE).free / 1e9
-    print(f"{'ok' if free > 20 else '!'} {free:.0f} GB free disk" + ("" if free > 20 else " (20+ GB recommended)"))
+    # CLONE_DIR must exist before disk_usage or mkdtemp touch it: an absent path
+    # used to crash the setup check with a bare WinError 3, and tempfile.mkdtemp
+    # would have failed the same way for every worker later on.
+    clone_dir = os.environ.get("CLONE_DIR") or HERE
+    try:
+        os.makedirs(clone_dir, exist_ok=True)
+    except OSError as e:
+        print(f"x CLONE_DIR {clone_dir!r} cannot be created: {e}"); ok = False
+    if os.path.isdir(clone_dir):
+        free = shutil.disk_usage(clone_dir).free / 1e9
+        print(f"{'ok' if free > 20 else '!'} {free:.0f} GB free disk at {clone_dir}"
+              + ("" if free > 20 else " (20+ GB recommended)"))
+    else:
+        print(f"x CLONE_DIR {clone_dir!r} is not a directory"); ok = False
     if not ok:
         sys.exit("\nFix the items marked x, then rerun.")
 
@@ -126,9 +138,9 @@ if __name__ == "__main__":
         step("1. Selecting repos (skipped: reusing data/pilot_repos.csv)")
     else:
         step(f"1. Selecting {a.n_repos} repos from AIDev-7.6M")
-        run("select_targets.py", "--n-repos", str(a.n_repos))
+        run("src/select_targets.py", "--n-repos", str(a.n_repos))
     step("2. Mining (resumable: finished repos are skipped)")
-    run("run.py", "--repos", "data/pilot_repos.csv", "--workers", str(a.workers))
+    run("src/run.py", "--repos", "data/pilot_repos.csv", "--workers", str(a.workers))
     step("3. Building labels")
-    run("build_labels.py")
+    run("src/build_labels.py")
     summary()
