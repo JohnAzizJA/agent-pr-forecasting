@@ -1,313 +1,428 @@
-# Mining the 500 repos across 5 students
+# Mining guide — 500 repos, 5 students
 
-One machine needs ~94 GB of clone bandwidth and several days. Split five ways
-that is ~19 GB and under a day each, and each student only uploads ~370 MB.
+Everything you need to run the mining, from nothing to a finished dataset.
+Read Part A once to understand it. Then follow Part C and type the commands.
 
-Last updated: 2026-10-27 22:00, measured from `data/manifest.jsonl`.
+Last updated: 2026-10-27, measured from `data/manifest.jsonl`.
+
+Shared HuggingFace dataset: **`agent-pr-forecasting/aidev-bug-mining`**
 
 ---
+
+## Contents
+
+- **Part A — What we are doing** (read once)
+- **Part B — Three rules** (never break these)
+- **Part C — The steps** (step 1 to step 8)
+- **Part D — When something goes wrong**
+- **Part E — What comes out of it**
+- **Part F — Quick reference card**
+
+---
+
+# Part A — What we are doing
+
+## In plain English
+
+We want to answer one question: **when an AI agent writes a pull request and it
+gets merged, how often does it cause a bug later?**
+
+Nobody has a list of "agent PRs that caused bugs". So we build one ourselves,
+like this, for each repository:
+
+1. **Download the repo** (clone it from GitHub).
+2. **Find the agent PRs** — the ones written by Copilot, Devin, Codex, Claude
+   Code. We already know which ones from the AIDev dataset.
+3. **Find the bug fixes** — later commits that fix something. We spot them two
+   ways: the commit message says it fixes something, or the commit closed a
+   GitHub issue labelled `bug`.
+4. **Trace each fix backwards.** For every line the fix changed, ask git: *who
+   wrote this line originally?* That is `git blame`.
+5. **If the answer is an agent PR**, that PR gets labelled "caused a bug".
+
+That is the whole idea. The clever part is step 4, and it has a name: **SZZ**.
+Our version is MA-SZZ, which also skips merge commits and renames so the blame
+lands on real code changes instead of bookkeeping.
+
+The label we produce is called `bug_6m`: **1** if a bug fix traced back to this
+PR within 6 months of it being merged, **0** if not.
+
+## Why we split it across 5 people
+
+Step 1 is the expensive part. Downloading 456 repositories is about **94 GB**
+and days of waiting.
+
+Split five ways: **about 19 GB and under a day each**.
+
+There is a second reason, and it turned out to matter more. Of our 18 failures
+so far, **17 were the internet connection dying mid-download**. One connection
+pulling 94 GB fails a lot. Five connections pulling 19 GB each fail much less.
+
+## Why this needs almost no coordination
+
+Every repo writes its own file, named after the repo's id number:
+
+```
+data/mined/pr_landing/12345.parquet
+data/mined/bug_fixes/12345.parquet
+```
+
+Each student gets a different set of repo ids. So **two students can never
+write the same filename.** Merging everyone's work is literally copying files
+into one folder. No conflicts, no database, no merge logic.
+
+The only file everyone has is `data/manifest.jsonl`, and it is append-only
+text, so we just stack the five copies on top of each other.
+
+## Words you will see
+
+| Word | What it means |
+|---|---|
+| **repo** | a GitHub repository, e.g. `vercel/vercel` |
+| **clone** | downloading a repo to your PC. Temporary — deleted after mining it |
+| **PR** | pull request: a proposed change to a repo |
+| **agent PR** | a PR written by an AI agent, not a human |
+| **shard** | your personal slice of the work. A CSV listing ~91 repos |
+| **manifest** | `data/manifest.jsonl` — one line per repo saying ok / failed / deferred |
+| **parquet** | a compressed table file. Like a CSV but smaller and faster |
+| **deferred** | a repo skipped for being too big (over 1.5 GB) |
+| **SZZ** | the algorithm that traces a bug fix back to the commit that caused it |
+| **label** | the final answer per PR: `bug_6m` = 1 or 0 |
 
 ## Where we are right now
 
-65 of 500 repos attempted: **44 ok, 18 failed, 3 deferred** (too large).
-That leaves **456 repos and 14,349 agent PRs** of the original 21,033 -- so
-32% of the PRs are already done.
+65 of 500 repos attempted: **44 ok, 18 failed, 3 deferred**.
 
-**No run is currently active.** The last three manifest entries are failures,
-and two stale clone directories are sitting in `D:\GP\clones` -- safe to
-delete, they are abandoned temp clones from the stopped run.
+That leaves **456 repos and 14,349 agent PRs** out of 21,033 — so about a third
+of the work is already done.
 
-### All 18 failures are clone failures, and 17 of them are the connection
-
-| n | error | meaning |
+| | per student | total left |
 |---|---|---|
-| 8 | `curl 56 ... Connection was reset` / `SSL_read: SSL_ERROR_SYSCALL` | connection dropped mid-transfer |
-| 8 | `curl 18 transfer closed with outstanding read data` | same thing, different git layer |
-| 1 | `fatal: fetch-pack: invalid index-pack output` | truncated pack, same cause |
-| 1 | `remote: Repository not found` (`dvlin-dev/moryflow`) | repo deleted or went private since the dataset snapshot |
-
-Not one failure is a bug in the mining code -- 17 of 18 are the uplink giving
-out under concurrent clones. **This is the strongest argument for splitting the
-work**: five connections each carrying a fifth of the load fail far less often
-than one connection carrying all of it.
-
-Only `dvlin-dev/moryflow` can never succeed. Report it as one repo lost to
-upstream deletion.
-
-### The 3 deferred repos
-
-| repo | size on GitHub |
-|---|---|
-| `OpenAgentsInc/openagents` | 3,991 MB |
-| `tenstorrent/tt-metal` | 2,332 MB |
-| `MetaMask/metamask-extension` | 1,560 MB |
-
-All three exceed `MAX_REPO_MB = 1500`. Deliberate exclusions, not errors.
-
-Failed repos are retried automatically on any rerun -- `run.py` only skips
-repos whose latest manifest status is `ok`.
-
-Shard files in `data/shards/` are from 2026-10-25, when only 19 repos were
-done. **Regenerate them before handing them out** (step 1).
-
----
-
-## The idea in one paragraph
-
-Each mined repo writes its own file: `data/mined/<table>/<repo_id>.parquet`. If
-the five of you work on **different repo_ids**, nobody can ever write the same
-filename. So merging five people's work is literally a file copy -- no conflict
-resolution, no database, no merge logic. That is the whole trick.
-
-`build_labels.py` reads `data/mined/<table>/*.parquet` with
-`union_by_name=true` and does not care who mined what. The only genuinely
-shared state is `data/manifest.jsonl`, which is append-only JSONL, so
-concatenating five of them is valid.
-
----
-
-## The split
-
-| | per student | total remaining |
-|---|---|---|
-| repos | **91** | 456 (44 already done) |
-| agent PRs | **~2,870** | 14,349 of 21,033 |
-| **clone download** | **~19 GB** | ~94 GB |
+| repos | **91** | 456 |
+| agent PRs | **~2,870** | 14,349 |
+| **download** | **~19 GB** | ~94 GB |
 | **upload at the end** | **~370 MB** | ~1.8 GB |
-| time at 2 workers | roughly a day | -- |
+| time at 2 workers | roughly a day | — |
 
-Download is estimated at the measured mean of 206 MB per repo; upload at the
-measured 4.0 MB of parquet output per repo.
+Clones are deleted after each repo, so you do **not** need 19 GB free. About
+5 GB of working space is enough.
 
-Clones are deleted after each repo, so nobody needs 19 GB free -- about 5 GB of
-working space is enough.
-
-Repos are dealt **heaviest-first in snake order** (0,1,2,3,4,4,3,2,1,0,...)
-after sorting by agent-PR count. Sizes are badly skewed -- median 43 MB but
-p90 815 MB -- so a random split would hand one unlucky person most of the
-heavy tail.
+Repos are dealt out heaviest-first, alternating direction (1,2,3,4,5 then
+5,4,3,2,1). Repo sizes are very uneven — half are under 43 MB but one in ten is
+over 815 MB — so dealing randomly would dump the giant repos on one person.
 
 ---
 
-## Three rules. Break one and the five shards cannot be combined.
+# Part B — Three rules
 
-1. **Everyone on the same git commit, and everyone runs `uv sync`.** The label
-   rules live in the code, so one student on v4.4 rules and another on v4.5
-   produces labels that cannot be pooled. `uv sync` installs the exact versions
-   pinned in `uv.lock`, so "same commit" also means the same pandas, duckdb and
-   pyarrow -- do not use `pip install`, which would resolve different versions
-   on each machine.
-2. **Everyone uses the same dataset pin.** It is already hardcoded:
-   `select_targets.py` pins `87c6c3b38ecaf4d689ac9d88c1905af44480aae7` and
-   records it in `data/dataset_revision.txt`. Do not pass `--revision`.
-3. **Nobody runs `select_targets.py`.** The coordinator runs it once and shares
-   the output. It is seeded so it *should* reproduce, but sharing removes all
-   doubt and avoids five people each pulling 7.6M rows from HuggingFace.
+Break any of these and the five shards **cannot** be combined into one dataset.
+
+### Rule 1 — Everyone uses the same commit, and everyone runs `uv sync`
+
+The rules that decide what counts as a bug fix live in the code. If one person
+runs old code and another runs new code, their labels mean different things and
+cannot be mixed.
+
+`uv sync` installs the **exact** package versions pinned in `uv.lock`. So "same
+commit" also means the same pandas, duckdb and pyarrow on every machine.
+
+Do **not** use `pip install`. It picks different versions on different
+machines.
+
+### Rule 2 — Everyone uses the same dataset version
+
+Already handled in code: `select_targets.py` pins dataset commit
+`87c6c3b38ecaf4d689ac9d88c1905af44480aae7` and writes it to
+`data/dataset_revision.txt`.
+
+**Never pass `--revision`.** The dataset is marked work-in-progress upstream
+and has changed under us before — a table was deleted in one afternoon.
+
+### Rule 3 — Only the coordinator runs `select_targets.py`, and only once
+
+It chooses which 500 repos we study. If five people each ran it, you could get
+five different repo lists. The coordinator runs it once and sends everyone the
+output.
+
+Same for `build_labels.py` — only at the very end, only by the coordinator, on
+the complete merged data.
 
 ---
 
-## Steps
+# Part C — The steps
 
-### Step 1 -- coordinator prepares the work (once, ~20 minutes)
+## Step 1 — Coordinator prepares the work (once, ~30 minutes)
+
+### 1a. Deal the shards
 
 ```powershell
 cd D:\GP\agent-pr-forecasting\mining
 uv run src\make_shards.py --students 5
 ```
 
-It skips the 44 already-ok repos and deals the remaining 456 into
-`data/shards/shard_1.csv` ... `shard_5.csv`, about 91 repos each.
+This skips the 44 repos already mined and splits the remaining 456 into five
+files: `data/shards/shard_1.csv` … `shard_5.csv`, about 91 repos each.
 
-Then zip these and send them out with the agreed git commit hash -- about
-20 MB total:
+It prints the repo and PR count per shard, and checks that no repo appears
+twice.
 
-```
-data/mining_targets.parquet     14.7 MB   every merged agent PR + its merge SHA
-data/pr_commits.parquet          5.8 MB   the PRs' own commits
-data/pilot_repos.csv             36 KB    the full repo list
-data/dataset_revision.txt        60 B     provenance: which dataset commit
-data/shards/shard_*.csv          ~40 KB   the five work lists
-```
+### 1b. Zip the shared inputs
 
-`D:\GP\mining_shared_inputs.zip` already exists -- rebuild it after
-regenerating the shards so the zip carries the new deal, not the 2026-10-25 one.
+Five files, about 20 MB total:
 
-#### Also in step 1: set up the shared HuggingFace space
+| file | size | what it is |
+|---|---|---|
+| `data/mining_targets.parquet` | 14.7 MB | every merged agent PR and its merge commit |
+| `data/pr_commits.parquet` | 5.8 MB | the commits inside each PR |
+| `data/pilot_repos.csv` | 36 KB | the full 500-repo list |
+| `data/dataset_revision.txt` | 60 B | which dataset version we used |
+| `data/shards/shard_*.csv` | ~40 KB | the five work lists |
 
-HuggingFace is GitHub for data -- it is where the AIDev dataset we read already
-lives. It is where the five shards will be collected, because 2 GB of parquet
-cannot go in git. Free, and about 10 minutes:
+Send the zip to everyone, **with the git commit hash** they must check out.
 
-1. Everyone makes a free account at <https://huggingface.co/join>. Do this
-   first -- you cannot invite someone who has no account yet.
-2. Coordinator creates the organisation at
-   <https://huggingface.co/organizations/new>, free "Community" type, e.g.
-   `gp-aidev`.
-3. Coordinator adds the other four: org page -> Settings -> Members, by
-   HuggingFace username, role **write**.
-4. Coordinator creates the dataset repo: org page -> New -> Dataset, e.g.
-   `aidev-bug-mining`. Set it **private**; members keep full access and it can
-   be made public when the thesis is done.
-5. Coordinator tells everyone the full name, `<org>/<dataset>` -- for example
-   `gp-aidev/aidev-bug-mining`.
+### 1c. Set up the shared HuggingFace space
 
-This can wait until the first student is close to finishing, but doing it up
-front costs nothing.
+HuggingFace is GitHub for data. It is where the AIDev dataset we read already
+lives, and it is where the five shards get collected — 2 GB of parquet cannot
+go in git.
 
-### Step 2 -- each student sets up (once, ~10 minutes)
+Already done for this project: organisation **`agent-pr-forecasting`**, dataset
+**`aidev-bug-mining`**.
+
+What is left is adding the other four:
+
+1. They each make a free account at <https://huggingface.co/join>.
+   Do this first — you cannot invite someone who has no account.
+2. Coordinator: org page → Settings → Members → add each by HuggingFace
+   username, role **write**.
+
+---
+
+## Step 2 — Each student sets up (once, ~10 minutes)
+
+### 2a. Get the code
 
 ```powershell
-git clone <repo-url> agent-pr-forecasting
+git clone https://github.com/JohnAzizJA/agent-pr-forecasting.git
 cd agent-pr-forecasting
-git checkout <the agreed commit>
+git checkout <the commit hash the coordinator sent>
 cd mining
 uv sync
 ```
 
-Unzip the shared inputs into `mining/data/` so you have
-`data/mining_targets.parquet`, `data/pr_commits.parquet`,
-`data/pilot_repos.csv` and `data/shards/`.
+`uv sync` creates `.venv` with the exact package versions. It takes a minute.
 
-Each student creates **two tokens of their own**. They are different things
-from different sites, and neither is ever shared:
+### 2b. Unzip the shared inputs
 
-| token | where | scope | used for |
-|---|---|---|---|
-| GitHub | Settings -> Developer settings -> Personal access tokens -> Fine-grained | **Public repositories (read-only)** | reading bug-labelled issues while mining |
-| HuggingFace | <https://huggingface.co/settings/tokens> -> Create new token | **Write** | uploading your shard at the end |
+Unzip into `mining/data/` so you end up with:
 
-Log in to HuggingFace once per machine -- it stores the token outside the repo,
-so it never has to be typed again:
-
-```powershell
-uv run hf auth login     # paste your HF write token when asked
+```
+mining/data/mining_targets.parquet
+mining/data/pr_commits.parquet
+mining/data/pilot_repos.csv
+mining/data/dataset_revision.txt
+mining/data/shards/shard_1.csv ... shard_5.csv
 ```
 
+### 2c. Make your two tokens
+
+They are different things from different websites. Neither is ever shared.
+
+| token | where to get it | setting | used for |
+|---|---|---|---|
+| **GitHub** | Settings → Developer settings → Personal access tokens → Fine-grained | **Public repositories (read-only)** | reading bug-labelled issues while mining |
+| **HuggingFace** | <https://huggingface.co/settings/tokens> → Create new token | **Write** | uploading your results at the end |
+
+### 2d. Log in to HuggingFace (once per machine)
+
+```powershell
+uv run hf auth login
+```
+
+Paste your HuggingFace write token when it asks. It is saved outside the repo,
+so you never type it again.
+
+> If you would rather have `hf` available everywhere instead of only through
+> `uv run`, HuggingFace also offers a standalone installer:
+> `powershell -ExecutionPolicy ByPass -c "irm https://hf.co/cli/install.ps1 | iex"`
+> You do not need it — `uv sync` already installed `huggingface_hub`, so
+> `uv run hf` works. Use whichever you prefer, but be consistent.
+
 **Never paste a token into a file.** A GitHub token was once hardcoded into a
-doc in this repo and pushed; it had to be revoked. `hf auth login` and the
-`$env:` line in step 3 keep tokens out of git.
+doc in this repo and pushed to GitHub; it had to be revoked. `hf auth login`
+and the `$env:` lines below keep tokens out of git.
 
-### Step 3 -- each student mines their shard
+---
 
-Replace `<N>` with your number, 1 to 5:
+## Step 3 — Each student mines their shard
+
+Replace `<N>` with your number, 1 to 5.
 
 ```powershell
 cd D:\...\agent-pr-forecasting\mining
-$env:GITHUB_TOKENS="your_own_token"
-$env:PYTHONIOENCODING="utf-8"            # non-ASCII commit messages crash the print otherwise
-$env:CLONE_DIR="D:\clones"               # any drive with ~5 GB free
+$env:GITHUB_TOKENS="your_own_github_token"
+$env:PYTHONIOENCODING="utf-8"
+$env:CLONE_DIR="D:\clones"
 $env:CLONE_TIMEOUT="2400"
 New-Item -ItemType Directory -Force $env:CLONE_DIR | Out-Null
-powercfg /change standby-timeout-ac 0    # stop the PC sleeping mid-run
+powercfg /change standby-timeout-ac 0
 cmd /c "uv run src\run.py --repos data\shards\shard_<N>.csv --workers 2 > logs\shard_<N>.txt 2>&1"
 ```
 
-**Every one of those lines has to be repeated in each new PowerShell window.**
-Environment variables die with the shell, and a run started without
-`GITHUB_TOKENS` silently skips bug-labelled issues instead of failing -- which
-would give you a shard with weaker evidence than everyone else's.
+What each line does:
 
-Watch it:
+| line | why |
+|---|---|
+| `GITHUB_TOKENS` | lets the script read bug-labelled issues |
+| `PYTHONIOENCODING` | stops crashes when a commit message has non-English characters |
+| `CLONE_DIR` | where temporary clones go — any drive with ~5 GB free |
+| `CLONE_TIMEOUT` | give up on a single clone after 2400 seconds |
+| `New-Item` | creates the clone folder if it does not exist |
+| `powercfg` | stops the PC sleeping while it runs |
+| `cmd /c` | PowerShell shows a fake error without it |
+
+**All of these must be typed again in every new PowerShell window.**
+Environment variables disappear when you close the window. A run started
+without `GITHUB_TOKENS` does not fail — it silently skips bug-labelled issues,
+giving you a weaker shard than everyone else.
+
+### Important: use `src/run.py`, not `run_all.py`
+
+`run_all.py` also builds labels. Only the coordinator does that, once, at the
+end. If five people build labels on partial data you get five inconsistent
+label tables.
+
+### How many workers?
+
+Start at **2**. Since 17 of our 18 failures were dropped connections, more
+workers mostly buys more retries. Use 4 only if your internet is fast and you
+have 8+ GB RAM. Drop to 1 if you keep seeing `curl 56` or `curl 18`.
+
+---
+
+## Step 4 — Watch it, stop it, resume it
+
+### Watch
+
+Open a **second** PowerShell window:
 
 ```powershell
+cd D:\...\agent-pr-forecasting\mining
 uv run src\progress.py --watch
 ```
 
-Two things to stress:
+Refreshes every 60 seconds. Shows repos done, PRs done, rough time left, and
+the last few failures. **Ctrl+C here stops the display, not the mining.**
 
-- This calls `src/run.py` **directly, not `run_all.py`** -- `run_all.py` would
-  also build labels, which only the coordinator should do, once, on the merged
-  data.
-- It is **resumable**. If it dies, rerun the identical command: finished repos
-  are skipped, failed ones retried.
-
-**Start at `--workers 2`.** Given that 17 of our 18 failures were dropped
-connections, more workers mostly buys more retries. Raise to 4 only on a
-genuinely fast link with 8+ GB RAM; drop to 1 if `curl 56` / `curl 18` keeps
-appearing.
-
-### Step 4 -- each student uploads
-
-Upload **two things only**: your `data/mined/` folder and your
-`data/manifest.jsonl`. Not the clones, not the logs, not `data/labels/`.
-
-The organisation, the dataset repo and your `hf auth login` are already done
-in steps 1 and 2, so uploading is two commands:
+You can also read the log directly:
 
 ```powershell
-uv run hf upload <org>/<dataset> data/mined/ mined/ --repo-type=dataset
-uv run hf upload <org>/<dataset> data/manifest.jsonl manifests/manifest_<N>.jsonl --repo-type=dataset
+Get-Content logs\shard_<N>.txt -Wait -Tail 20
 ```
 
-The old `huggingface-cli` command is **deprecated and no longer runs** -- it
-exits with "use `hf` instead". If you find that name anywhere, it is stale.
+A quiet log during a big clone is normal. It can be silent for several minutes.
 
-Note the manifest gets a **per-student filename** -- it is the one file that
-would otherwise collide. `data/mined/` cannot collide, so everyone uploads into
-the same `mined/` path.
+### Stop
 
-*Fallback with no setup:* a shared Google Drive folder, each student uploading
+Ctrl+C in the **first** window. Safe to do any time.
+
+### Resume
+
+Type the step 3 commands again, exactly the same. Finished repos are skipped
+automatically, failed ones are retried. You lose nothing.
+
+This is what the manifest is for: one line is written after every repo, so the
+work is checkpointed continuously.
+
+---
+
+## Step 5 — Each student uploads
+
+Upload **two things only**: your `data/mined/` folder and your
+`data/manifest.jsonl`.
+
+Not the clones. Not the logs. Not `data/labels/`.
+
+```powershell
+cd D:\...\agent-pr-forecasting\mining
+uv run hf upload agent-pr-forecasting/aidev-bug-mining data/mined/ mined/ --repo-type=dataset
+uv run hf upload agent-pr-forecasting/aidev-bug-mining data/manifest.jsonl manifests/manifest_<N>.jsonl --repo-type=dataset
+```
+
+Note your manifest gets a **personal filename** (`manifest_1.jsonl`,
+`manifest_2.jsonl`, …). It is the one file that would otherwise overwrite
+someone else's. The files in `data/mined/` are named by repo id, so they
+cannot clash.
+
+> **Do not run `hf upload ... . --repo-type=dataset`** with a dot. The dot means
+> "this whole folder" and would upload your clones, logs, venv and code. Use
+> the two exact paths above.
+
+The old command name `huggingface-cli` is **dead** — it now exits with "use
+`hf` instead". If you see that name anywhere, it is stale.
+
+*No-setup fallback:* a shared Google Drive folder, each person uploading
 `mined_<N>.zip` and `manifest_<N>.jsonl`.
 
-Do **not** put this in the git repo. Two GB of parquet does not belong in git
-history, and `.gitignore` already excludes `mining/data/`.
+Never put this data in git. Two GB of parquet does not belong in git history,
+and `.gitignore` already excludes `mining/data/`.
 
-### Step 5 -- coordinator merges and builds the labels (once)
+---
+
+## Step 6 — Coordinator merges and builds the labels (once)
 
 ```powershell
 cd D:\GP\agent-pr-forecasting\mining
-uv run hf download <org>/<dataset> --repo-type=dataset --local-dir incoming
+uv run hf download agent-pr-forecasting/aidev-bug-mining --repo-type=dataset --local-dir incoming
 Copy-Item incoming\mined\* data\mined\ -Recurse -Force
 Get-Content incoming\manifests\manifest_*.jsonl | Add-Content data\manifest.jsonl
 ```
 
-Filenames are unique, so the copy is all the merging there is. Then build the
-labels **once**, on the complete set:
+Filenames are unique, so that copy is the entire merge.
+
+Then build the labels **once**, on the complete set:
 
 ```powershell
 uv run src\build_labels.py
 uv run src\evaluate_links.py
 ```
 
-Only the coordinator builds labels. If five people each run `build_labels.py`
-on partial data you get five partial, mutually inconsistent label tables.
+`build_labels.py` writes the final dataset. `evaluate_links.py` scores it
+against `results/hand_verdicts.csv` — the 183 links we checked by hand.
 
-### Step 6 -- verify the merge
+---
+
+## Step 7 — Verify the merge
 
 ```powershell
 uv run python -c "import duckdb; print(duckdb.sql(\"SELECT COUNT(DISTINCT repo_id) repos, COUNT(*) prs FROM 'data/labels/post_merge.parquet'\"))"
 ```
 
-Check:
+Three checks:
 
-- **repos ~ 450-480.** Below ~400 means a student's upload is missing or a
-  shard failed heavily.
-- `data/mined/pr_landing/` should hold one file per successfully mined repo --
-  count them against the merged manifest's `ok` count.
-- Every `repo_id` appears exactly once per table. A duplicate means two
-  students mined the same repo, which should be impossible with disjoint
-  shards -- if it happens, someone used the wrong shard file.
+1. **repos should be about 450–480.** Under 400 means an upload is missing or a
+   shard failed badly.
+2. `data/mined/pr_landing/` should have one file per successful repo. Compare
+   with the number of `ok` lines in the merged manifest.
+3. Every repo id should appear **once** per table. A duplicate means two people
+   mined the same repo — impossible with correct shards, so someone used the
+   wrong shard file.
 
 ---
 
-## What to do about failures
+## Step 8 — The three giant repos (optional, overnight)
 
-Expect some -- we have 18 so far and every one is retryable except the deleted
-repo.
+Three repos are over the 1.5 GB limit and were skipped on purpose, so one huge
+download could not block a worker for hours:
 
-| error | cause | fix |
-|---|---|---|
-| `curl 56` / `curl 18` / `SSL_read` / `Connection was reset` | connection died mid-clone | rerun; drop to `--workers 1` if persistent. **This is 94% of our failures.** |
-| `fetch-pack: invalid index-pack output` | truncated pack, same root cause | rerun |
-| `Could not resolve host` | your internet dropped entirely | the run now waits for the network instead of burning the queue; rerun |
-| `clone timed out` | repo too slow for `CLONE_TIMEOUT` | raise it, or let it be deferred |
-| `NNNN MB on GitHub (limit 1500 MB)` | repo too large | recorded as `deferred`, not an error |
-| `remote: Repository not found` | repo deleted or went private upstream | nothing to do -- report as a lost repo |
+| repo | size |
+|---|---|
+| `OpenAgentsInc/openagents` | 3,991 MB |
+| `tenstorrent/tt-metal` | 2,332 MB |
+| `MetaMask/metamask-extension` | 1,560 MB |
 
-Deferred repos are deliberate -- the size check exists so one 4 GB clone
-cannot hold a worker for hours. Either exclude them and report the count as a
-limitation (three oversized repos out of 500 is defensible), or mine them in a
-separate overnight run, one worker, long timeout:
+Whoever has them in their shard can mine them separately — one worker, long
+timeout, overnight:
 
 ```powershell
 $env:MINE_LARGE="1"
@@ -316,31 +431,125 @@ cmd /c "uv run src\run.py --repos data\shards\shard_<N>.csv --workers 1 >> logs\
 Remove-Item Env:MINE_LARGE
 ```
 
-`MINE_LARGE=1` lifts `MAX_REPO_MB`, so **unset it afterwards** or the next
-normal run will try to clone the giants again. Whoever holds the deferred repos
-in their shard does this; it can take many hours.
+**Unset `MINE_LARGE` afterwards** or your next normal run will try the giants
+again.
 
-If bandwidth is the binding constraint, set `MAX_REPO_MB=800`. Because sizes
-are so skewed, that roughly halves the download while deferring only ~10% of
+Skipping them is also fine. Three oversized repos out of 500 is a defensible
+exclusion — just report the number in the thesis.
+
+---
+
+# Part D — When something goes wrong
+
+Expect failures. We have 18 so far and every one except the deleted repo is
+fixed by simply running the command again.
+
+| what you see | what it means | what to do |
+|---|---|---|
+| `curl 56` / `curl 18` / `SSL_read` / `Connection was reset` | your connection dropped mid-download. **This is 94% of our failures** | rerun. If it keeps happening, `--workers 1` |
+| `fetch-pack: invalid index-pack output` | same thing — the download was cut short | rerun |
+| `Could not resolve host` | your internet went down completely | the script waits for the network now instead of burning through the list. Just rerun |
+| `clone timed out` | the repo was too slow for `CLONE_TIMEOUT` | raise it, or let the repo be deferred |
+| `NNNN MB on GitHub (limit 1500 MB)` | repo too big | not an error. See step 8 |
+| `remote: Repository not found` | the repo was deleted or made private after our dataset snapshot | nothing to do. `dvlin-dev/moryflow` is ours — report it as one repo lost |
+| PC slept or restarted | — | retype step 3 and rerun |
+| many repos fail instantly | out of memory, or no token | close Chrome, drop to `--workers 1`, check `GITHUB_TOKENS` is set in **this** window |
+
+### Settings you can change
+
+All are environment variables, set the same way as in step 3.
+
+| variable | default | what it does |
+|---|---|---|
+| `GITHUB_TOKENS` | none | your token. Comma-separated if several |
+| `CLONE_DIR` | `D:\GP\clones` | where temporary clones go |
+| `CLONE_TIMEOUT` | 3600 | seconds before giving up on one clone |
+| `MAX_REPO_MB` | 1500 | repos bigger than this are deferred |
+| `MINE_LARGE` | unset | set to `1` to ignore `MAX_REPO_MB` |
+| `NET_WAIT` | 60 | seconds to wait when the network is down |
+| `NET_TRIES` | 10 | how many times to wait before giving up |
+
+If bandwidth is your problem, set `MAX_REPO_MB=800`. Because sizes are so
+uneven, that roughly halves your download while deferring only about 10% of
 repos.
 
 ---
 
-## Who does what
+# Part E — What comes out of it
 
-| | |
+Everything lands in `mining/data/`.
+
+### The tables each repo produces (`data/mined/`)
+
+| folder | what is in it |
 |---|---|
-| **Coordinator** | runs `make_shards.py`, distributes inputs + the commit hash, merges, runs `build_labels.py` and `evaluate_links.py` once |
-| **All five** | mine one shard, upload `data/mined/` + their manifest |
+| `commits`, `commit_files` | the repo's full commit history |
+| `pr_landing` | each merged agent PR → the commit where it landed |
+| `pr_commit_map` | every commit each PR brought in |
+| `issues` | closed issues labelled `bug`, and the commit that closed them |
+| `bug_fixes` | commits that look like bug fixes, and why we think so |
+| `szz_links` | fixed lines traced back to the PR that wrote them — **the core result** |
+| `szz_evidence` | the proof behind each link, so it can be checked by hand later |
+| `szz_fix_diffs` | the fix's actual code change, for reading during an audit |
+| `reverts` | revert commits |
+
+### The final dataset (`data/labels/`, coordinator only)
+
+| file | what is in it |
+|---|---|
+| `post_merge.parquet` | **the dataset.** One row per merged agent PR: `bug_6m`, `bug_6m_strict`, `n_bug_fixes`, `days_to_first_fix`, `reverted` |
+| `link_audit.parquet` | every link, and which rule kept or dropped it |
+| `repo_gate.csv` | per repo: match rate, and whether it was labelled |
+
+### Honest limitations to write in the thesis
+
+- The labels are **noisy**. We hand-checked 183 of them: 45% correct for one
+  rule version, 27.5% for another. Published SZZ work reports about 50%. Report
+  the number rather than hiding it.
+- `bug_6m = 0` means **"no fix found within 6 months"**, not "no bug".
+- `git blame` can blame the wrong person when code is moved or reformatted. Our
+  version reduces this but does not eliminate it.
+- Detecting bug fixes from commit messages is a guess. Fixes tied to a
+  `bug`-labelled issue are stronger evidence.
+- The 6-month window is a choice. PRs merged near the dataset cutoff had less
+  time to show bugs.
+- Repos over 1.5 GB and fixes touching more than 5 PRs are excluded. Report how
+  many.
 
 ---
 
-## One change the coordinator should make first
+# Part F — Quick reference card
 
-The stopped local run was mining the **whole 500-repo list**, which overlaps
-with everyone else's shard. Restart it on `shard_1.csv` after regenerating the
-shards -- otherwise it re-downloads repos the teammates are already
-downloading, which is the one cost this whole plan exists to avoid.
+**Who does what**
 
-Nothing is lost by having stopped: the 44 finished repos stay in the manifest
-and `make_shards.py` excludes them.
+| | |
+|---|---|
+| **Coordinator** | `make_shards.py`, send the zip + commit hash, add everyone to the HuggingFace org, merge at the end, run `build_labels.py` and `evaluate_links.py` once |
+| **All five** | mine one shard, upload `data/mined/` + your manifest |
+
+**Your four commands**
+
+```powershell
+# 1. set up, once
+uv sync
+uv run hf auth login
+
+# 2. mine (retype the $env: lines from step 3 each new window)
+cmd /c "uv run src\run.py --repos data\shards\shard_<N>.csv --workers 2 > logs\shard_<N>.txt 2>&1"
+
+# 3. watch, in a second window
+uv run src\progress.py --watch
+
+# 4. upload when finished
+uv run hf upload agent-pr-forecasting/aidev-bug-mining data/mined/ mined/ --repo-type=dataset
+uv run hf upload agent-pr-forecasting/aidev-bug-mining data/manifest.jsonl manifests/manifest_<N>.jsonl --repo-type=dataset
+```
+
+**The three rules**
+
+1. Same git commit, and `uv sync` — never `pip install`.
+2. Never pass `--revision`. The dataset pin is in the code.
+3. Only the coordinator runs `select_targets.py` and `build_labels.py`.
+
+**If it breaks:** rerun the same command. Finished repos are skipped, failed
+ones retried. Nothing is lost.
