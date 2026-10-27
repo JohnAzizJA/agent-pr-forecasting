@@ -46,7 +46,7 @@ def checks():
             print(f"x {v}: need git 2.31 or newer"); ok = False
         else:
             print(f"ok {v}")
-    for mod in ["duckdb", "pandas", "pyarrow", "pydriller", "requests"]:
+    for mod in ["duckdb", "pandas", "pyarrow", "requests", "huggingface_hub"]:
         try:
             __import__(mod); print(f"ok {mod}")
         except ImportError:

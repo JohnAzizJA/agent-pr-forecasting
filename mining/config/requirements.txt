@@ -1,5 +1,0 @@
-duckdb>=1.1
-pandas>=2.2
-pyarrow>=15
-pydriller>=2.6  # no longer used for SZZ; kept for compatibility
-requests>=2.31

@@ -9,7 +9,6 @@ Mines git history + GitHub issues for repos in AIDev-7.6M and builds the post-me
 run_all.py            one command for the whole pipeline (keep at the root)
 src/                  the pipeline: select_targets, run, mine_repo, ma_szz, build_labels
                       plus progress.py (watch a run) and evaluate_links.py (score vs hand verdicts)
-config/               requirements.txt (legacy mirror of pyproject.toml, for non-uv setups)
 data/                 everything generated (gitignored): mined/, labels/, check/, manifest.jsonl
 logs/                 run logs -- redirect here, e.g.  > logs/run_v5.txt
 results/              hand_verdicts.csv -- the human audit, the one result kept in git
