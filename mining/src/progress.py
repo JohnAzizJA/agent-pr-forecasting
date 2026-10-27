@@ -48,7 +48,7 @@ def show():
         print("latest :", ", ".join(f"{r['full_name']} ({r['status']})" for r in recs[-3:]))
     for r in failed[-5:]:
         print(f"failed : {r['full_name']}: {str(r.get('error', ''))[:90]}")
-    clones = os.environ.get("CLONE_DIR", r"D:\GP\clones")
+    clones = os.environ.get("CLONE_DIR", "../clones")  # repo root; cwd is the project root (see chdir above)
     if os.path.isdir(clones):
         print(f"mining now: {len([d for d in os.listdir(clones) if d.startswith('clone_')])} repos")
 

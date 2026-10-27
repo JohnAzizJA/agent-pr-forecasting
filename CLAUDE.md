@@ -259,7 +259,7 @@ pyarrow and pydriller; `mining\.venv\Scripts\python.exe` has all five.
 ```powershell
 cd D:\GP\agent-pr-forecasting\mining
 $env:GITHUB_TOKENS="ghp_real1,ghp_real2,ghp_real3"   # REAL tokens
-$env:CLONE_DIR="D:\GP\clones"
+$env:CLONE_DIR="..\clones"
 cmd /c ".venv\Scripts\python.exe run_all.py --skip-select --workers 4 > run_log.txt 2>&1"
 ```
 

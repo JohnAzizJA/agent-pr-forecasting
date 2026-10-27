@@ -262,7 +262,7 @@ Replace `<N>` with your number, 1 to 5.
 cd D:\...\agent-pr-forecasting\mining
 $env:GITHUB_TOKENS="your_own_github_token"
 $env:PYTHONIOENCODING="utf-8"
-$env:CLONE_DIR="D:\clones"
+$env:CLONE_DIR="..\clones"
 $env:CLONE_TIMEOUT="2400"
 New-Item -ItemType Directory -Force $env:CLONE_DIR | Out-Null
 powercfg /change standby-timeout-ac 0
@@ -275,7 +275,7 @@ What each line does:
 |---|---|
 | `GITHUB_TOKENS` | lets the script read bug-labelled issues |
 | `PYTHONIOENCODING` | stops crashes when a commit message has non-English characters |
-| `CLONE_DIR` | where temporary clones go — any drive with ~5 GB free |
+| `CLONE_DIR` | where temporary clones go. `..\clones` is a folder next to `mining/`, in the repo root — git ignores it. Point it at another drive if that one is short of space |
 | `CLONE_TIMEOUT` | give up on a single clone after 2400 seconds |
 | `New-Item` | creates the clone folder if it does not exist |
 | `powercfg` | stops the PC sleeping while it runs |
@@ -462,7 +462,7 @@ All are environment variables, set the same way as in step 3.
 | variable | default | what it does |
 |---|---|---|
 | `GITHUB_TOKENS` | none | your token. Comma-separated if several |
-| `CLONE_DIR` | `D:\GP\clones` | where temporary clones go |
+| `CLONE_DIR` | `..\clones` | where temporary clones go (repo root) |
 | `CLONE_TIMEOUT` | 3600 | seconds before giving up on one clone |
 | `MAX_REPO_MB` | 1500 | repos bigger than this are deferred |
 | `MINE_LARGE` | unset | set to `1` to ignore `MAX_REPO_MB` |

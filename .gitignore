@@ -230,6 +230,9 @@ mining/data_v4.4/
 
 # mining outputs and logs
 mining/logs/
+
+# temporary git clones made while mining (CLONE_DIR)
+clones/
 **/__pycache__/
 
 # editor/session backups
