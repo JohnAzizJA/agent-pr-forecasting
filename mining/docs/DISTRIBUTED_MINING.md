@@ -132,6 +132,28 @@ data/shards/shard_*.csv          ~40 KB   the five work lists
 `D:\GP\mining_shared_inputs.zip` already exists -- rebuild it after
 regenerating the shards so the zip carries the new deal, not the 2026-10-25 one.
 
+#### Also in step 1: set up the shared HuggingFace space
+
+HuggingFace is GitHub for data -- it is where the AIDev dataset we read already
+lives. It is where the five shards will be collected, because 2 GB of parquet
+cannot go in git. Free, and about 10 minutes:
+
+1. Everyone makes a free account at <https://huggingface.co/join>. Do this
+   first -- you cannot invite someone who has no account yet.
+2. Coordinator creates the organisation at
+   <https://huggingface.co/organizations/new>, free "Community" type, e.g.
+   `gp-aidev`.
+3. Coordinator adds the other four: org page -> Settings -> Members, by
+   HuggingFace username, role **write**.
+4. Coordinator creates the dataset repo: org page -> New -> Dataset, e.g.
+   `aidev-bug-mining`. Set it **private**; members keep full access and it can
+   be made public when the thesis is done.
+5. Coordinator tells everyone the full name, `<org>/<dataset>` -- for example
+   `gp-aidev/aidev-bug-mining`.
+
+This can wait until the first student is close to finishing, but doing it up
+front costs nothing.
+
 ### Step 2 -- each student sets up (once, ~10 minutes)
 
 ```powershell
@@ -146,9 +168,24 @@ Unzip the shared inputs into `mining/data/` so you have
 `data/mining_targets.parquet`, `data/pr_commits.parquet`,
 `data/pilot_repos.csv` and `data/shards/`.
 
-Each student creates their **own** GitHub token: Settings -> Developer settings
--> Personal access tokens -> Fine-grained -> **Public repositories
-(read-only)**. Tokens are never shared.
+Each student creates **two tokens of their own**. They are different things
+from different sites, and neither is ever shared:
+
+| token | where | scope | used for |
+|---|---|---|---|
+| GitHub | Settings -> Developer settings -> Personal access tokens -> Fine-grained | **Public repositories (read-only)** | reading bug-labelled issues while mining |
+| HuggingFace | <https://huggingface.co/settings/tokens> -> Create new token | **Write** | uploading your shard at the end |
+
+Log in to HuggingFace once per machine -- it stores the token outside the repo,
+so it never has to be typed again:
+
+```powershell
+uv run hf auth login     # paste your HF write token when asked
+```
+
+**Never paste a token into a file.** A GitHub token was once hardcoded into a
+doc in this repo and pushed; it had to be revoked. `hf auth login` and the
+`$env:` line in step 3 keep tokens out of git.
 
 ### Step 3 -- each student mines their shard
 
@@ -194,15 +231,16 @@ appearing.
 Upload **two things only**: your `data/mined/` folder and your
 `data/manifest.jsonl`. Not the clones, not the logs, not `data/labels/`.
 
-**Recommended: a shared HuggingFace dataset.** Free, handles 2 GB fine,
-versioned, and `huggingface_hub` is already installed. Create a free
-organisation, add all five as members, create one dataset repo, then:
+The organisation, the dataset repo and your `hf auth login` are already done
+in steps 1 and 2, so uploading is two commands:
 
 ```powershell
-huggingface-cli login
-huggingface-cli upload <org>/<dataset> data/mined/ mined/ --repo-type=dataset
-huggingface-cli upload <org>/<dataset> data/manifest.jsonl manifests/manifest_<N>.jsonl --repo-type=dataset
+uv run hf upload <org>/<dataset> data/mined/ mined/ --repo-type=dataset
+uv run hf upload <org>/<dataset> data/manifest.jsonl manifests/manifest_<N>.jsonl --repo-type=dataset
 ```
+
+The old `huggingface-cli` command is **deprecated and no longer runs** -- it
+exits with "use `hf` instead". If you find that name anywhere, it is stale.
 
 Note the manifest gets a **per-student filename** -- it is the one file that
 would otherwise collide. `data/mined/` cannot collide, so everyone uploads into
@@ -218,7 +256,7 @@ history, and `.gitignore` already excludes `mining/data/`.
 
 ```powershell
 cd D:\GP\agent-pr-forecasting\mining
-huggingface-cli download <org>/<dataset> --repo-type=dataset --local-dir incoming
+uv run hf download <org>/<dataset> --repo-type=dataset --local-dir incoming
 Copy-Item incoming\mined\* data\mined\ -Recurse -Force
 Get-Content incoming\manifests\manifest_*.jsonl | Add-Content data\manifest.jsonl
 ```
