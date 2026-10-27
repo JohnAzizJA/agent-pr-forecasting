@@ -7,7 +7,8 @@ explains**; it never approves, blocks, or replaces the reviewer.
 This file is the verified state of the project. Everything here was read off
 disk or measured. Where a number is unknown it says so.
 
-How to run the pipeline: `mining/README.md` and `mining/docs/RUN_MINING.md`.
+How to run the pipeline: `mining/README.md`; to split it across the
+five of us, `mining/docs/DISTRIBUTED_MINING.md`.
 The v4.4 scripts and the earlier handoff/migration notes were removed once
 superseded; `git log` has them if a comparison is ever needed.
 

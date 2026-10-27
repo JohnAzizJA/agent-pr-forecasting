@@ -13,7 +13,7 @@ config/               requirements.txt (legacy mirror of pyproject.toml, for non
 data/                 everything generated (gitignored): mined/, labels/, check/, manifest.jsonl
 logs/                 run logs -- redirect here, e.g.  > logs/run_v5.txt
 results/              hand_verdicts.csv -- the human audit, the one result kept in git
-docs/                 RUN_MINING.md
+docs/                 DISTRIBUTED_MINING.md -- how the five of us split the 500-repo run
 pyproject.toml, uv.lock, .python-version, .venv/   must stay at the root for uv
 ```
 

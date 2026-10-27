@@ -60,7 +60,7 @@ CLONE_TIMEOUT = int(os.environ.get("CLONE_TIMEOUT", 3600))
 
 
 class Deferred(Exception):
-    """Repo too large for the main run; mined later with MINE_LARGE=1 (see RUN_MINING.md)."""
+    """Repo too large for the main run; mined later with MINE_LARGE=1 (see docs/DISTRIBUTED_MINING.md)."""
 
 
 def repo_size_mb(full_name, token):
