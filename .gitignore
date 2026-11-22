@@ -242,3 +242,10 @@ clones/
 # editor/session backups
 *.bak
 *.bak[0-9]
+
+# holds a pasted token; never commit it
+mining/retry_commands.txt
+
+# DuckDB spill-to-disk directory (created in the cwd when a query exceeds RAM)
+mining/.tmp/
+.tmp/

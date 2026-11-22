@@ -95,7 +95,7 @@ def clone(full_name, dest):
 
 def dump_commits(path, repo_id):
     """Whole history of the default branch: one row per commit, one row per (commit, file)."""
-    out = git(path, "log", "--format=%x1e%H%x1f%an%x1f%ae%x1f%cI%x1f%P%x1f%B%x1d", "--numstat", "--no-renames", "--diff-merges=first-parent")
+    out = git(path, "log", "--format=%x1e%H%x1f%an%x1f%ae%x1f%ct%x1f%P%x1f%B%x1d", "--numstat", "--no-renames", "--diff-merges=first-parent")
     commits, files = [], []
     for block in out.split("\x1e")[1:]:
         head, _, stats = block.partition("\x1d")
@@ -105,7 +105,7 @@ def dump_commits(path, repo_id):
         sha, name, email, date, parents, body = parts
         sha = sha.strip()
         commits.append(dict(repo_id=repo_id, sha=sha, author=name, email=email,
-                            committed_at=pd.Timestamp(date).tz_convert("UTC"),
+                            committed_at=date.strip(),  # UNIX seconds (%ct); parsed in bulk below
                             is_merge=len(parents.split()) > 1, message=body.strip()))
         for line in stats.strip().splitlines():
             parts = line.split("\t", 2)
@@ -116,7 +116,18 @@ def dump_commits(path, repo_id):
                                   deleted=int(dele) if dele.isdigit() else None))
     if not commits:  # git log died (e.g. out of memory) or the clone is empty; fail loudly instead of a KeyError later
         raise RuntimeError("git log returned no commits")
-    return pd.DataFrame(commits), pd.DataFrame(files)
+    cdf = pd.DataFrame(commits)
+    # A commit date can be unusable: minsky carries a committer timezone of +325243:31, and a stored
+    # timestamp can fall outside pandas' 1677-2262 range. Coerce to NaT rather than losing the repo --
+    # NaT compares False in the fix-candidate window (see find_bug_fixes), so such a commit is never
+    # counted as dated evidence, and PR landing matches on sha, not on date.
+    cdf["committed_at"] = pd.to_datetime(pd.to_numeric(cdf.committed_at, errors="coerce"),
+                                         unit="s", utc=True, errors="coerce")
+    undated = int(cdf.committed_at.isna().sum())
+    if undated:
+        print(f"  WARNING: {undated} of {len(cdf)} commits have an unusable committer date; "
+              f"they cannot serve as dated bug-fix evidence", flush=True)
+    return cdf, pd.DataFrame(files)
 
 
 def find_landing(commits, targets):
