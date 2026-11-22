@@ -42,12 +42,27 @@ Re-running is cheap — files already present are skipped.
 | `related_issue` | 100,050 | delegation risk, ambiguity |
 | `issue` | 72,664 | delegation risk, ambiguity |
 | `all_user` | — | author features |
-| `pr_task_type` | 32,702 | RQ7 — **not in v5; from the frozen `hao-li/AIDev-7.6M` copy** |
+| `pr_task_type` | 32,702 | RQ7 — **deleted upstream after our pin**; it survives only in the frozen `hao-li/AIDev-7.6M` copy |
+| `pr_commit_size` | ~1.7M | PR size — the required baseline; separate script, see below |
 
 Plus `dataset_revision.txt`, which records the exact commit the data came from.
 
-**`pr_commit_details` is deliberately not pulled.** 12,116,310 rows carrying
-`patch` — gigabytes. Nothing planned needs it.
+**`pr_commit_details` is deliberately not pulled whole.** 12,116,310 rows
+carrying `patch` — gigabytes.
+
+But PR size lives nowhere else, and the project's rules make PR size a
+**required baseline** for every model. So one derived table is pulled from it
+by a separate script, reading 6 of its 14 columns and never `patch` or
+`filename`:
+
+```powershell
+uv run src/pull_commit_size.py      # -> data/raw/pr_commit_size.parquet
+```
+
+One row per `(pr_id, sha)`: `file_touches`, `additions`, `deletions`. Keyed by
+commit, not by PR, so a model can count only the commits that existed when the
+PR opened — a per-PR total would include commits pushed after the review,
+which for the rework-risk broad label is the label itself.
 
 **`pr_timeline` is filtered, not whole.** 6,515,552 rows reduced to eight event
 types. `committed` is the one that matters most: it carries the commit timing

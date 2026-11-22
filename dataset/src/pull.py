@@ -155,7 +155,11 @@ for name in wanted:
     try:
         # COPY streams straight to disk, so a wide table never has to fit in RAM.
         con.execute(f"COPY ({sql}) TO '{part.as_posix()}' (FORMAT PARQUET, COMPRESSION ZSTD)")
-        rows = con.execute(f"SELECT count(*) FROM '{part.as_posix()}'").fetchone()[0]
+        # read_parquet() explicitly: DuckDB picks its reader from the file
+        # extension, and ".parquet.part" matches nothing. A bare FROM on the temp
+        # name raises a Binder Error AFTER the COPY has already succeeded, and the
+        # handler below would then delete a finished file.
+        rows = con.execute(f"SELECT count(*) FROM read_parquet('{part.as_posix()}')").fetchone()[0]
         exp = EXPECTED_ROWS.get(name)
         if exp is not None and rows != exp:
             raise RuntimeError(f"row count {rows:,}, expected {exp:,}")
