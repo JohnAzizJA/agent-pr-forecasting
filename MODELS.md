@@ -51,10 +51,26 @@ These are not per-model choices. Breaking one invalidates the result.
 
 - `pr_reviews`, `pr_review_comments`, `pr_comments` are all **post-open**. They
   are labels or escape-risk inputs, never PR-open features.
-- A PR's **own commits at open time** are known; commits pushed later are not.
-  `pr_commits` has **no timestamps**, so it cannot separate the two —
-  `pr_timeline` where `event='committed'` carries `created_at` and must be used
-  instead. **[measured]**
+- **A PR's commits cannot be dated at all. AIDev has no commit timestamps
+  anywhere.** `pr_commits` and `pr_commit_details` have no date column, and
+  `pr_timeline.created_at` is **NULL for every one of its 1,722,098
+  `committed` events** and all 379,286 `reviewed` events — 2,101,384 nulls,
+  confirmed in the upstream parquet's own column statistics. **[measured,
+  23 Nov 2026]**
+
+  This paragraph previously claimed the opposite and tagged it `[measured]`.
+  It was not. Two consequences, both load-bearing:
+
+  1. **"Commits at open" is unobservable**, so PR size cannot be measured as
+     of PR open. Any size feature covers the whole PR including commits
+     pushed in response to review — which, for rework risk, is the label.
+     `models/rework_risk/` therefore prefixes size `x_`, keeps it out of
+     every model's feature set, and uses it only for the required PR-size
+     baseline. The baseline is allowed to see more than the candidate; a
+     leak-free model that still beats it is the stronger claim.
+  2. **Commit dates exist only in the mined git history** (`mining/`
+     produces `commits.committed_at`), which covers 314 repositories, not
+     25,402. Any target that genuinely needs commit timing needs mining.
 - Repo-level aggregates (past merge rate, past comment density) must be
   computed from PRs **closed before** the current PR opened, or they leak.
 
@@ -80,11 +96,11 @@ the dataset must pin the commit and record it.
 | Table | Rows **[measured]** | Needed by |
 |---|---|---|
 | `pull_request` | 361,296 | everything (361,296 total; 246,777 merged; 114,519 not merged) |
-| `pr_timeline` | 6,515,552 | commit timing, merge SHA, force-push, draft→open |
+| `pr_timeline` | 6,515,552 | merge SHA, force-push, draft→open. **NOT commit timing — `created_at` is NULL for every `committed` event** |
 | `pr_reviews` | 541,831 | rework risk, escape risk, scorecards, RQ1, RQ2 |
 | `pr_review_comments` | 291,248 | hot-spots, actionability, rules files |
 | `pr_comments` | 676,098 | rules files, conversation features |
-| `pr_commits` | 1,718,829 | commit→PR mapping (no timestamps) |
+| `pr_commits` | 1,718,829 | commit→PR mapping. No timestamps, and nothing else has them either |
 | `related_issue` | 100,050 | delegation risk, ambiguity, RQ5 |
 | `issue` | 72,664 | delegation risk, ambiguity, RQ5 |
 | `repository` | 25,402 | repo features, splits |
@@ -292,10 +308,22 @@ something worth saying". **[brief]**
 **Steps**
 
 1. Strict label: `pr_reviews.state = 'CHANGES_REQUESTED'` and
-   `user_type = 'User'`. 11,581 PRs.
-2. Broad label: a human review at time *T*, then a `pr_timeline` `committed`
-   event with `created_at > T`. **`pr_commits` has no timestamps — the timeline
-   is the only source of commit timing.**
+   `user_type = 'User'`, self-reviews excluded. **11,580** PRs. **[built]**
+2. ~~Broad label: a human review at *T*, then a `committed` event with
+   `created_at > T`~~ — **impossible, there are no commit timestamps.** Built
+   instead from three pieces of evidence that *are* observable, each reported
+   separately: **[measured]**
+
+   | evidence | PRs in the population |
+   |---|---|
+   | formal human `CHANGES_REQUESTED` | 11,580 |
+   | human inline comment whose anchor commit moved (`commit_id != original_commit_id`) | 14,280 |
+   | `head_ref_force_pushed` dated after the first human review | 10,268 |
+   | **union — the broad label** | **28,588 (29.81%)** |
+
+   "Two or more human reviews" (40,551 PRs) is deliberately **not** used: two
+   reviewers looking at one PR on the same day is not rework, and nothing in
+   the data separates that from a real second round.
 3. ~~Define the negative class explicitly~~ **decided, and overridable.**
    Default is PRs a **human** reviewed, self-reviews excluded: 95,888 PRs,
    base rate **12.08%**. `--population all` uses all 361,296 at 3.21%, and

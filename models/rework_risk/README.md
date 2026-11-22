@@ -13,13 +13,38 @@ uv run rework_risk/run.py
 
 | | strict | broad |
 |---|---|---|
-| Definition | a human submitted a formal `CHANGES_REQUESTED` review | a human reviewed, then new commits appeared on the PR before it closed |
-| Pool | **11,581** PRs | built from `pr_timeline` |
-| Needs | `pull_request`, `pr_reviews` | **+ `pr_timeline`** |
-| Character | unambiguous, and rare — most projects never press the button | what "sent back" actually looks like on GitHub |
+| Definition | a human submitted a formal `CHANGES_REQUESTED` review | a human reviewed, and there is evidence the PR was revised afterwards |
+| Pool | **11,580** PRs, 12.08% | **28,588** PRs, 29.81% |
+| Needs | `pull_request`, `pr_reviews` | **+ `pr_timeline`, `pr_review_comments`** |
+| Character | unambiguous, and rare — most projects never press the button | closer to what "sent back" means, assembled from three weaker signals |
 
 Both are reported. They disagree, and which one a reader finds convincing is
 not something this project gets to decide for them.
+
+### The broad label is not the one that was planned
+
+The plan was "a human review at time *T*, then a commit after *T*". **That
+cannot be built. AIDev has no commit timestamps at all.** `pr_commits` and
+`pr_commit_details` have no date column, and `pr_timeline.created_at` is NULL
+for every one of its 1,722,098 `committed` events and all 379,286 `reviewed`
+events — 2,101,384 nulls, confirmed in the upstream parquet's own column
+statistics, so it is not an artefact of our pull.
+
+What replaces it is three pieces of evidence that *are* observable, stored as
+separate columns so each can be reported and argued with on its own:
+
+| evidence | PRs | timestamped? |
+|---|---|---|
+| formal human `CHANGES_REQUESTED` | 11,580 | yes |
+| human inline comment whose anchor commit moved (`commit_id != original_commit_id`) | 14,280 | comment is, the move is not |
+| `head_ref_force_pushed` after the first human review | 10,268 | yes, and strictly post-review |
+| **union** | **28,588** | |
+
+17,008 of those are PRs the strict label misses entirely.
+
+**"Two or more human reviews" (40,551 PRs) is deliberately excluded.** Two
+reviewers looking at one PR on the same afternoon is not rework, and nothing
+in the data separates that case from a genuine second round.
 
 **Bot reviews are never positive.** 3,729 of the change requests in this
 dataset come from bots, and an AI reviewer's verdict is this project's
@@ -65,9 +90,17 @@ caveat printed: "not sent back yet" is not "not sent back".
   description, so they existed at open. `source = 'timeline'` links (44,536 of
   100,050) are cross-reference events that can arrive days later; they are
   dropped by default and available with `--drop` left empty.
-- **size at open** — commits, file touches, additions and deletions, counted
-  over only those commits whose `pr_timeline` `committed` event is at or
-  before the PR's open time. Needs both `pr_timeline` and `pr_commit_size`.
+- **size is `x_`, not `f_`, and is never a model feature.** Size at open
+  cannot be measured, because that needs to know which commits existed when
+  the PR opened and there are no commit dates. So `x_commits_total`,
+  `x_file_touches_total`, `x_additions_total`, `x_deletions_total` and
+  `x_churn_total` cover the PR's *whole* history, including commits pushed in
+  response to the review — which for this target is part of the label.
+  `train.py` selects only `f_`/`s_`/`c_`, so they cannot reach a model by
+  accident. They exist for the PR-size baseline alone, which therefore gets
+  to see more than the candidate does. That is deliberate: a leak-free model
+  that still beats a baseline allowed to cheat is a stronger result than a
+  fair fight.
 - **`s_` snapshot features** — stars, forks, follower counts. Recorded when
   AIDev was built, not when the PR opened, so they partly describe the future.
   Kept because repository popularity is genuinely visible to a reviewer,
@@ -139,10 +172,15 @@ machine with 0.8 GB free.
 
 ## Known limitations
 
-- **`pr_timeline`'s `committed` timestamp is the git commit date, not the push
-  date.** A commit written before a review but pushed after it reads as
-  pre-open. This makes the broad label mildly conservative and slightly
-  inflates "size at open".
+- **The broad label is a proxy, not the definition.** Each of its three
+  signals is partial: a force-push is only one way to revise a branch, and an
+  anchor commit moving means the file changed, not necessarily that the
+  reviewer's point was addressed. The label is reported beside the strict one
+  precisely because neither is ground truth.
+- **A revision with no formal change request, no force-push and no moved
+  comment anchor is invisible.** An ordinary `git push` of a fixup commit
+  leaves no dated trace in AIDev. The broad label therefore undercounts, and
+  by an unmeasured amount — measuring it would need the mined git history.
 - **Ties in `closed_at`** mean the cumulative history window can miss a PR
   that closed in the same second as another. The error is bounded by the tie
   group and never includes the PR's own outcome.
