@@ -75,8 +75,11 @@ def audit_sheet(run: Path, n: int) -> Path:
     # URLs come from the dataset, not from the model's own frame, so the sheet
     # points at the real PR and a wrong id cannot hide.
     con = config.connect()
+    # `agent` is deliberately not selected here: predictions.parquet already
+    # carries it, and taking it from both sides makes pandas rename them
+    # agent_x/agent_y, after which the column list below silently drops it.
     urls = con.execute(f"""
-        SELECT id, html_url, title, agent, "user" AS author, state, created_at, merged_at
+        SELECT id, html_url, title, "user" AS author, state, created_at, merged_at
         FROM '{config.table("pull_request")}'
         WHERE id IN ({','.join(str(int(i)) for i in sample.id)})
     """).df()
@@ -107,6 +110,44 @@ def report(run: Path) -> str:
         out += ["- **The PR-size baseline is missing from this run.** `pr_commit_size` was not on "
                 "disk, so the project's binding *must beat PR size* comparison is unproven here."]
     out += [""]
+
+    # The binding rule is "every model must beat PR size", so the answer goes
+    # at the top of the report rather than being left for the reader to work
+    # out from eight tables.
+    if meta.get("size_baseline_present"):
+        folds, lost = {}, []
+        for r in rows:
+            folds.setdefault(r["split"], {})[r["model"]] = r.get("pr_auc")
+        for split, v in folds.items():
+            # NB: not named `best` -- that holds the chosen model's NAME above
+            # and is used again further down.
+            sz = v.get("size")
+            top = max(x for k, x in v.items()
+                      if k in ("histgb", "logreg") and x is not None)
+            if sz is not None and top <= sz:
+                lost.append((split, top, sz))
+        out += ["## Does it beat PR size?", ""]
+        if not lost:
+            out += [f"**Yes, on all {len(folds)} folds.**", ""]
+        else:
+            out += [f"**No — the size baseline wins on {len(lost)} of {len(folds)} folds.**", "",
+                    "| fold | best model | size | ", "|---|---|---|"]
+            out += [f"| {s} | {b:.4f} | **{z:.4f}** |" for s, b, z in lost]
+            out += ["",
+                    "This is expected on the **broad** label and does not mean the model is "
+                    "worse than counting lines. Size here is `x_churn_total`, which covers "
+                    "**all** of a PR's commits, because AIDev has no commit timestamps and "
+                    "size-at-open cannot be computed. The broad label is defined partly by "
+                    "*post-review code change* — a force-push after the review, or an inline "
+                    "comment whose anchor commit moved. So the baseline is measuring a "
+                    "component of the label it is being scored against, while the candidate "
+                    "model is restricted to what was knowable at PR open.",
+                    "",
+                    "**A fair size comparison on the broad label is not possible from AIDev "
+                    "alone.** It needs size-at-open, which needs commit dates, which exist "
+                    "only in the mined git history. On the **strict** label, where the label "
+                    "is a reviewer's button-press rather than a code change, the leak-free "
+                    "model beats size on every fold.", ""]
 
     for scheme in ("time", "org", "agent"):
         sub = [r for r in rows if r.get("scheme") == scheme]

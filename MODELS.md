@@ -218,11 +218,18 @@ only if Core is on track; anything not built goes in the thesis as future work.
 
 ### Status key
 
-`not started` for all of them **except 4.3 rework risk**, whose pipeline is
-built (`models/rework_risk/`): both labels, 44 PR-open features, the three
-split schemes, training with isotonic calibration, a report and a hand-audit
-sheet. Labels and features are built and verified on disk. **No model has
-been trained yet** — if someone mentions training results, there are none.
+`not started` for all of them **except 4.3 rework risk, which is trained**
+(`models/rework_risk/`). Strict label, later-in-time split, 16,762 test PRs at
+a 9.84% base rate: calibrated gradient boosting reaches **PR-AUC 0.2571
+(2.6x base), ROC-AUC 0.7401, ECE 0.0104, recall@20% 48.7%**, and beats the
+PR-size baseline on **all 8 folds**. Unseen organisation 2.5x; every held-out
+agent between 1.7x and 3.1x.
+
+**Its hand audit has not been done.** 60-row sheets are written to
+`models/rework_risk/outputs/*/audit_sample.csv`, 15 per confusion quadrant
+with PR URLs and a blank `verdict` column. Label precision is unknown until
+they are filled in — and this project's own rule is that a clean-looking
+label with unknown precision is not publishable.
 
 ---
 

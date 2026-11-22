@@ -142,6 +142,51 @@ outputs/<label>_<population>/
   audit_sample.csv                        stratified hand-audit sheet with PR URLs
 ```
 
+## Results — first trained models, 23 Nov 2026
+
+Strict label, later-in-time split. 16,762 test PRs, 9.84% base rate.
+`histgb` is calibrated with isotonic regression on the validation split.
+
+| model | PR-AUC | vs base | ROC-AUC | Brier | ECE | rec@10% | rec@20% |
+|---|---|---|---|---|---|---|---|
+| base rate | 0.0984 | 1.0x | 0.5000 | 0.0901 | 0.0371 | 10.2% | 21.3% |
+| size (baseline) | 0.1510 | 1.5x | 0.6488 | 0.0865 | 0.0157 | 18.8% | 35.3% |
+| logreg | 0.2103 | 2.1x | 0.6867 | 0.0840 | 0.0113 | 27.8% | 43.1% |
+| **histgb** | **0.2571** | **2.6x** | **0.7401** | **0.0812** | **0.0104** | **30.2%** | **48.7%** |
+
+**Reviewing the top 20% this flags catches 48.7% of the PRs that get sent
+back**, against 21.3% for reviewing 20% at random. Calibration holds decile by
+decile — predicted 0.012 against observed 0.016 in the lowest, 0.329 against
+0.299 in the highest.
+
+Transfer, PR-AUC against base rate: unseen organisation **2.5x**; held-out
+agent between **1.7x** (Google_Jules) and **3.1x** (Cursor). `check_disjoint`
+passed on every fold.
+
+### Does it beat PR size?
+
+| label | verdict |
+|---|---|
+| strict | **yes, on all 8 folds** |
+| broad | **no — size wins on the 6 agent folds**, ties on time and org |
+
+The broad result is a property of the comparison, not a weak model. Size is
+`x_churn_total`, which covers *all* of a PR's commits because size-at-open
+cannot be computed; the broad label is defined partly by post-review code
+change. The baseline is therefore scoring against a label it partly contains,
+while the model sees only PR-open information. **A fair size comparison on the
+broad label needs size-at-open, so it needs commit dates, so it needs the
+mined git history.** On the strict label, where the label is a reviewer's
+button-press rather than a code change, the leak-free model wins everywhere.
+
+### Not yet done
+
+**The hand audit.** `outputs/*/audit_sample.csv` holds 60 rows each, 15 per
+confusion quadrant, with the GitHub URL of every PR and blank `verdict` and
+`why` columns. Until those are filled in, the label's precision is unknown,
+and the project's own rule is that a clean-looking label with unknown
+precision is not publishable.
+
 ## Measured feature coverage, and two things it revealed
 
 From the build log (`uv run rework_risk/features.py` prints this every run):

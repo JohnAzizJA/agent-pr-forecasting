@@ -137,7 +137,10 @@ def build_models(feature_cols: list[str], cat_cols: list[str], have_size: bool):
     models = {"logreg": logreg, "histgb": histgb}
 
     if have_size:
-        size_cols = ["f_churn_at_open", "f_file_touches_at_open", "f_commits_at_open"]
+        # x_, not f_: these cover the PR's whole history because AIDev has no
+        # commit timestamps, so the baseline sees post-review commits that the
+        # candidate model is not allowed to see. Deliberate -- see README.
+        size_cols = ["x_churn_total", "x_file_touches_total", "x_commits_total"]
         models["size"] = Pipeline([
             ("pre", ColumnTransformer([("num", Pipeline([
                 ("imp", SimpleImputer(strategy="median")),
