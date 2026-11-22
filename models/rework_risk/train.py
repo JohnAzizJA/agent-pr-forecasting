@@ -180,7 +180,7 @@ def run(label: str, population: str, min_obs_days: float, schemes: list[str]) ->
     cat_cols = [c for c in feature_cols if c.startswith("c_")]
     for c in cat_cols:
         df[c] = df[c].astype("object").where(df[c].notna(), "<none>").astype(str)
-    have_size = df["f_churn_at_open"].notna().any()
+    have_size = "x_churn_total" in df.columns and df["x_churn_total"].notna().any()
     print(f"  features    {len(feature_cols)} ({len(cat_cols)} categorical)")
     if not have_size:
         print("  BASELINE MISSING: no PR size on disk, so the binding "

@@ -57,6 +57,7 @@ def build() -> None:
     con = config.connect()
     pr = config.table("pull_request")
     reviews = config.table("pr_reviews")
+    rcomments = config.table("pr_review_comments")
     timeline = config.table("pr_timeline", required=False)
     print(f"  timeline {'present -- building the broad label' if timeline else 'ABSENT -- strict label only'}")
 
@@ -93,31 +94,66 @@ def build() -> None:
     """)
 
     if timeline:
-        # A commit counts only if it lands after the first human review and
-        # before the PR closed. Without the upper bound, a commit pushed to
-        # the branch after the PR was closed would read as rework.
+        # The planned broad label -- "a human review at T, then a `committed`
+        # event with created_at > T" -- CANNOT BE BUILT. `pr_timeline`
+        # carries created_at as NULL for every one of its 1,722,098
+        # `committed` events and all 379,286 `reviewed` events: 2,101,384
+        # nulls, confirmed in the upstream parquet's own column statistics.
+        # `pr_commits` and `pr_commit_details` have no date column at all, so
+        # AIDev contains NO COMMIT TIMESTAMPS ANYWHERE. Commit dates exist
+        # only in the mined git history, which covers 314 repos, not 25,402.
+        #
+        # So the broad label is rebuilt from the evidence that IS observable,
+        # each piece kept separately so the thesis can report them one by one
+        # instead of defending a single opaque union:
+        #
+        #   force_push  a `head_ref_force_pushed` event dated after the first
+        #               human review. Timestamped, and strictly post-review.
+        #   moved       a human inline comment whose `commit_id` differs from
+        #               its `original_commit_id` -- the line it was attached
+        #               to ended up in a different commit, so the code was
+        #               revised after the comment.
+        #
+        # Deliberately NOT used: "two or more human reviews" (40,551 PRs).
+        # Two reviewers looking at one PR on the same day is not rework, and
+        # nothing in the data separates that from a genuine second round.
         con.execute(f"""
-            CREATE OR REPLACE TEMP VIEW after_review AS
-            SELECT t.pr_id, count(*) AS commits_after_review,
-                   min(TRY_CAST(t.created_at AS TIMESTAMP)) AS first_rework_commit_ts
+            CREATE OR REPLACE TEMP VIEW force_push AS
+            SELECT t.pr_id, count(*) AS force_pushes_after_review,
+                   min(TRY_CAST(t.created_at AS TIMESTAMP)) AS first_force_push_ts
             FROM '{timeline}' t
-            JOIN agg  ON agg.pr_id = t.pr_id
-            JOIN pr   ON pr.id = t.pr_id
-            WHERE t.event = 'committed'
+            JOIN agg ON agg.pr_id = t.pr_id
+            WHERE t.event = 'head_ref_force_pushed'
               AND agg.first_human_review_ts IS NOT NULL
               AND TRY_CAST(t.created_at AS TIMESTAMP) > agg.first_human_review_ts
-              AND (pr.closed_ts IS NULL OR TRY_CAST(t.created_at AS TIMESTAMP) <= pr.closed_ts)
+            GROUP BY 1
+        """)
+        # pr_review_comments has no pr_id; the join goes through
+        # pr_reviews.pull_request_review_id. Two clean hops, no URL parsing.
+        con.execute(f"""
+            CREATE OR REPLACE TEMP VIEW moved AS
+            SELECT rv.pr_id, count(*) AS moved_comments
+            FROM '{rcomments}' rc
+            JOIN '{reviews}' rv ON rv.pull_request_review_id = rc.pull_request_review_id
+            WHERE rc.user_type = 'User'
+              AND rc.commit_id IS DISTINCT FROM rc.original_commit_id
             GROUP BY 1
         """)
         broad_cols = """
-               coalesce(ar.commits_after_review, 0) AS commits_after_review,
-               ar.first_rework_commit_ts,
-               (coalesce(a.human_reviews, 0) > 0 AND coalesce(ar.commits_after_review, 0) > 0) AS label_broad,"""
-        broad_join = "LEFT JOIN after_review ar ON ar.pr_id = pr.id"
+               coalesce(fp.force_pushes_after_review, 0) AS force_pushes_after_review,
+               fp.first_force_push_ts,
+               coalesce(mv.moved_comments, 0) AS moved_comments,
+               (coalesce(a.human_reviews, 0) > 0
+                AND (coalesce(a.human_cr, 0) > 0
+                     OR coalesce(fp.force_pushes_after_review, 0) > 0
+                     OR coalesce(mv.moved_comments, 0) > 0)) AS label_broad,"""
+        broad_join = ("LEFT JOIN force_push fp ON fp.pr_id = pr.id\n"
+                      "        LEFT JOIN moved mv ON mv.pr_id = pr.id")
     else:
         broad_cols = """
-               CAST(NULL AS BIGINT) AS commits_after_review,
-               CAST(NULL AS TIMESTAMP) AS first_rework_commit_ts,
+               CAST(NULL AS BIGINT) AS force_pushes_after_review,
+               CAST(NULL AS TIMESTAMP) AS first_force_push_ts,
+               CAST(NULL AS BIGINT) AS moved_comments,
                CAST(NULL AS BOOLEAN) AS label_broad,"""
         broad_join = ""
 
@@ -165,6 +201,27 @@ def build() -> None:
     print(f"  {'broad positives':<40} {(f'{n_broad:,}' if n_broad else 'n/a'):>9} {'-':>9}")
     print(f"\n  reviewed ONLY by a bot, so not in the population: {n_bot_only:,}")
     print(f"  only human review is the author's own:             {human_review - n_reviewed:,}")
+
+    if timeline:
+        # Each piece of broad-label evidence on its own, and how much of it
+        # the strict label already covers. A union nobody can decompose is
+        # not reportable.
+        ev = con.execute(f"""
+            SELECT count(*) FILTER (WHERE reviewed_by_human AND human_cr > 0),
+                   count(*) FILTER (WHERE reviewed_by_human AND force_pushes_after_review > 0),
+                   count(*) FILTER (WHERE reviewed_by_human AND moved_comments > 0),
+                   count(*) FILTER (WHERE reviewed_by_human AND human_cr = 0
+                                      AND (force_pushes_after_review > 0 OR moved_comments > 0))
+            FROM '{OUT.as_posix()}'
+        """).fetchone()
+        print("\n  broad-label evidence, within the population")
+        print(f"    formal change request          {ev[0]:>8,}")
+        print(f"    force-push after the review    {ev[1]:>8,}")
+        print(f"    inline comment's commit moved  {ev[2]:>8,}")
+        print(f"    adds to strict (not a formal CR) {ev[3]:>6,}")
+        print("\n  NOTE the planned broad label is impossible: pr_timeline.created_at is")
+        print("  NULL for all 1,722,098 'committed' and 379,286 'reviewed' events, and no")
+        print("  AIDev table carries a commit date. This is the computable substitute.")
 
     print("\n  base rates")
     print(f"    strict, over all PRs        {n_strict / n_all:>7.2%}")

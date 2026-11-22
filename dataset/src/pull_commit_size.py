@@ -70,7 +70,10 @@ def main() -> None:
     try:
         con.execute(f"COPY ({SQL.format(base=config.BASE)}) TO '{part.as_posix()}' "
                     f"(FORMAT PARQUET, COMPRESSION ZSTD)")
-        rows = con.execute(f"SELECT count(*) FROM '{part.as_posix()}'").fetchone()[0]
+        # read_parquet() explicitly -- a bare FROM cannot bind ".parquet.part",
+        # and it would raise only AFTER the copy succeeded, whereupon the
+        # handler below deletes a finished download. That already cost one run.
+        rows = con.execute(f"SELECT count(*) FROM read_parquet('{part.as_posix()}')").fetchone()[0]
         # pr_commits has 1,718,829 rows, one per PR commit, so the distinct
         # (pr_id, sha) count here should be in the same order. Far below that
         # means a truncated read, not a small dataset.

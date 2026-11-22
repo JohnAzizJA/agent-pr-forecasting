@@ -181,27 +181,31 @@ def build(drop: tuple[str, ...]) -> None:
         GROUP BY 1
     """)
 
-    # ---- size at open (optional) -----------------------------------------
-    # Only commits whose timeline `committed` event is at or before the PR's
-    # open time. The PR's later commits are, for the broad label, literally
-    # the thing being predicted.
-    have_size = bool(timeline) and bool(size_tbl) and "size" not in drop
+    # ---- PR size: TOTAL, not at-open, and prefixed x_ --------------------
+    # "Size at open" cannot be built. It needs to know which of a PR's commits
+    # existed when it opened, and AIDev HAS NO COMMIT TIMESTAMPS: `pr_commits`
+    # and `pr_commit_details` have no date column, and `pr_timeline.created_at`
+    # is NULL for every one of its 1,722,098 `committed` events (2,101,384
+    # nulls in total with `reviewed`, confirmed in the upstream parquet's own
+    # column statistics).
+    #
+    # So these columns cover ALL of a PR's commits, including ones pushed in
+    # response to the review -- which for this target is part of the label.
+    # They are prefixed `x_` instead of `f_`, and train.py selects only
+    # `f_`/`s_`/`c_`, so they CANNOT enter a model by accident. They exist for
+    # one purpose: the required PR-size baseline, which therefore gets to see
+    # more than the candidate does. A leak-free model that still beats it is a
+    # stronger result than a fair fight would be.
+    have_size = bool(size_tbl) and "size" not in drop
     if have_size:
         con.execute(f"""
             CREATE OR REPLACE TEMP TABLE sz AS
-            SELECT t.pr_id,
-                   count(DISTINCT t.commit_id)      AS commits_at_open,
-                   coalesce(sum(s.file_touches), 0) AS file_touches_at_open,
-                   coalesce(sum(s.additions), 0)    AS additions_at_open,
-                   coalesce(sum(s.deletions), 0)    AS deletions_at_open
-            FROM (SELECT DISTINCT pr_id, commit_id FROM '{timeline}' t2
-                  WHERE t2.event = 'committed') t
-            JOIN base b ON b.id = t.pr_id
-            JOIN (SELECT pr_id, commit_id, min(TRY_CAST(created_at AS TIMESTAMP)) AS ts
-                  FROM '{timeline}' WHERE event = 'committed' GROUP BY 1, 2) ts
-                 ON ts.pr_id = t.pr_id AND ts.commit_id = t.commit_id
-            LEFT JOIN '{size_tbl}' s ON s.sha = t.commit_id AND s.pr_id = t.pr_id
-            WHERE ts.ts <= b.created_ts
+            SELECT pr_id,
+                   count(*)                AS commits_total,
+                   sum(file_touches)       AS file_touches_total,
+                   sum(additions)          AS additions_total,
+                   sum(deletions)          AS deletions_total
+            FROM '{size_tbl}'
             GROUP BY 1
         """)
         # file_touches sums each commit's file count, so a file edited by two
@@ -209,23 +213,22 @@ def build(drop: tuple[str, ...]) -> None:
         # distinct files; distinct files would need `filename`, which is the
         # column pull_commit_size.py deliberately never fetches.
         size_cols = """
-               coalesce(sz.commits_at_open, 0)      AS f_commits_at_open,
-               coalesce(sz.file_touches_at_open, 0) AS f_file_touches_at_open,
-               coalesce(sz.additions_at_open, 0)    AS f_additions_at_open,
-               coalesce(sz.deletions_at_open, 0)    AS f_deletions_at_open,
-               coalesce(sz.additions_at_open, 0) + coalesce(sz.deletions_at_open, 0) AS f_churn_at_open,"""
+               sz.commits_total      AS x_commits_total,
+               sz.file_touches_total AS x_file_touches_total,
+               sz.additions_total    AS x_additions_total,
+               sz.deletions_total    AS x_deletions_total,
+               sz.additions_total + sz.deletions_total AS x_churn_total,"""
         size_join = "LEFT JOIN sz ON sz.pr_id = b.id"
-        print("  size     from pr_timeline + pr_commit_size")
+        print("  size     TOTAL per PR from pr_commit_size (x_ columns, baseline only)")
     else:
-        missing = [n for n, v in (("pr_timeline", timeline), ("pr_commit_size", size_tbl)) if not v]
         size_cols = """
-               CAST(NULL AS BIGINT) AS f_commits_at_open,
-               CAST(NULL AS BIGINT) AS f_file_touches_at_open,
-               CAST(NULL AS DOUBLE) AS f_additions_at_open,
-               CAST(NULL AS DOUBLE) AS f_deletions_at_open,
-               CAST(NULL AS DOUBLE) AS f_churn_at_open,"""
+               CAST(NULL AS BIGINT) AS x_commits_total,
+               CAST(NULL AS DOUBLE) AS x_file_touches_total,
+               CAST(NULL AS DOUBLE) AS x_additions_total,
+               CAST(NULL AS DOUBLE) AS x_deletions_total,
+               CAST(NULL AS DOUBLE) AS x_churn_total,"""
         size_join = ""
-        print(f"  size     UNAVAILABLE -- missing {', '.join(missing) or 'dropped by request'}; "
+        print("  size     UNAVAILABLE -- pr_commit_size not pulled; "
               "the PR-size baseline cannot be computed")
 
     snapshot_cols = """
@@ -291,7 +294,7 @@ def build(drop: tuple[str, ...]) -> None:
     print(f"\n  wrote {rows:,} rows -> {OUT}")
 
     cols = [c[0] for c in con.execute(f"DESCRIBE SELECT * FROM '{OUT.as_posix()}'").fetchall()]
-    feats = [c for c in cols if c.startswith(("f_", "s_", "c_"))]
+    feats = [c for c in cols if c.startswith(("f_", "s_", "c_", "x_"))]
     print(f"  {len(feats)} features "
           f"({sum(c.startswith('c_') for c in cols)} categorical, "
           f"{sum(c.startswith('s_') for c in cols)} snapshot)")

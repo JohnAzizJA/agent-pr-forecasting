@@ -79,6 +79,9 @@ EXPECTED_ROWS = {
     "related_issue": 100050,
     "issue": 72664,
     "pr_task_type": 32702,  # measured at config.TASK_TYPE_REVISION
+    # Filtered to the 8 events in TIMELINE_EVENTS, so this is the count AFTER
+    # the WHERE clause, not the 6,515,552 rows upstream.
+    "pr_timeline": 2910807,
 }
 
 ap = argparse.ArgumentParser()
