@@ -111,21 +111,35 @@ def summarise(split: pd.Series, y: pd.Series) -> str:
 
 
 def check_disjoint(split: pd.Series, group: pd.Series, scheme: str) -> None:
-    """Fail loudly if a group straddles two splits.
+    """Fail loudly if a held-out group also appears in training.
 
-    This is the assertion that would have caught a leak in the three sessions
-    where it mattered most, so it runs every time rather than living in a test.
+    The condition checked is that no group in TEST appears in TRAIN or VALID.
+    It is deliberately not "every group is in exactly one split": under the
+    agent scheme the *training* agents are split by time into train and valid,
+    so they appear in two splits by design, and asserting otherwise would fire
+    on a correct split.
+
+    This runs on every fold rather than living in a test file, because a leak
+    here does not crash anything -- it just returns a number that is too good.
     """
     if scheme not in ("org", "agent"):
         return
     g = group.fillna("<none>").astype(str)
-    straddling = g.groupby(g).apply(lambda s: split.loc[s.index].nunique())
-    bad = straddling[straddling > 1]
-    if len(bad):
+    in_test = set(g[split == TEST].unique())
+    in_fit = set(g[split.isin([TRAIN, VALID])].unique())
+    both = in_test & in_fit
+    if both:
         raise AssertionError(
-            f"{scheme} split leaks: {len(bad)} group(s) appear in more than one split, "
-            f"e.g. {list(bad.index[:5])}"
+            f"{scheme} split leaks: {len(both)} held-out group(s) also appear in "
+            f"train/valid, e.g. {sorted(both)[:5]}"
         )
+    if scheme == "org":
+        overlap = set(g[split == TRAIN].unique()) & set(g[split == VALID].unique())
+        if overlap:
+            raise AssertionError(
+                f"org split leaks between train and valid: {len(overlap)} org(s), "
+                f"e.g. {sorted(overlap)[:5]}"
+            )
 
 
 def observation_days(created_at: pd.Series, cutoff: str) -> pd.Series:

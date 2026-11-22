@@ -103,9 +103,14 @@ def build_models(feature_cols: list[str], cat_cols: list[str], have_size: bool):
 
     # Trees: ordinal-encode the categories and tell the model they are
     # categorical. 195 languages one-hot would be 195 near-empty columns.
+    # NaN, not -1, for an unseen category. HistGradientBoosting requires
+    # categorical codes to be non-negative integers below max_bins, so -1
+    # would be rejected outright; NaN is its native "missing", which is the
+    # right meaning for a language or an agent the training split never saw.
+    # The held-out-agent split produces exactly that on every fold.
     tree_pre = ColumnTransformer(
-        [("cat", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1,
-                                encoded_missing_value=-1), cat_cols),
+        [("cat", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=np.nan,
+                                encoded_missing_value=np.nan), cat_cols),
          ("num", "passthrough", num_cols)],
         remainder="drop", verbose_feature_names_out=False)
     histgb = Pipeline([
