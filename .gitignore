@@ -249,3 +249,14 @@ mining/retry_commands.txt
 # DuckDB spill-to-disk directory (created in the cwd when a query exceeds RAM)
 mining/.tmp/
 .tmp/
+
+# dataset/ -- the pulled AIDev tables (see dataset/README.md)
+dataset/data/
+dataset/.tmp/
+dataset/.venv/
+
+# models/ -- per-model intermediates, trained models, metrics (see MODELS.md)
+models/*/data/
+models/*/outputs/
+models/.tmp/
+models/.venv/
