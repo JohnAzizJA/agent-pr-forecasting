@@ -28,10 +28,10 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import config  # noqa: E402
+from aidev_common import config
 
 OUT = Path(__file__).resolve().parent / "data" / "features.parquet"
+TEXT_OUT = Path(__file__).resolve().parent / "data" / "text.parquet"
 
 GROUPS = ("snapshot", "issue_tl", "size")
 DEFAULT_DROP = ("issue_tl",)
@@ -147,6 +147,15 @@ def build(drop: tuple[str, ...]) -> None:
     # order and a tie can leave one of them out of the other's history. The
     # error is at most the size of the tie group and never includes the PR's
     # own outcome, which is the part that would be leakage.
+    # Two windows per scope. `w` is lifetime-to-date; `r` is the last 90 days
+    # only. Lifetime averages wash out recent behaviour -- a maintainer who
+    # started reviewing strictly last month is invisible under three years of
+    # history -- so both are given and the model decides which it wants.
+    #
+    # The 90-day window is anchored on the newest PR that had closed before
+    # this one opened, not on the opening itself, because that is the row the
+    # ASOF join lands on. Where a repository went quiet for a while the window
+    # is shifted back by the length of that gap.
     for name, part in (("hist_repo", "repo_id"),
                        ("hist_agent", "repo_id, agent"),
                        ("hist_author", "author")):
@@ -157,10 +166,16 @@ def build(drop: tuple[str, ...]) -> None:
                    sum(i_merged)    OVER w AS n_merged,
                    sum(i_reviewed)  OVER w AS n_reviewed,
                    sum(i_cr)        OVER w AS n_cr,
-                   avg(close_hours) OVER w AS avg_close_hours
+                   avg(close_hours) OVER w AS avg_close_hours,
+                   count(*)         OVER r AS n_90,
+                   sum(i_merged)    OVER r AS n_merged_90,
+                   sum(i_reviewed)  OVER r AS n_reviewed_90,
+                   sum(i_cr)        OVER r AS n_cr_90
             FROM outcomes
             WINDOW w AS (PARTITION BY {part} ORDER BY closed_ts
-                         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+                         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW),
+                   r AS (PARTITION BY {part} ORDER BY closed_ts
+                         RANGE BETWEEN INTERVAL 90 DAYS PRECEDING AND CURRENT ROW)
         """)
 
     # ---- issues -----------------------------------------------------------
@@ -278,7 +293,32 @@ def build(drop: tuple[str, ...]) -> None:
                -- history: this author, anywhere
                ht.n_prior AS f_author_prior_prs,
                ht.n_merged::DOUBLE / nullif(ht.n_prior, 0) AS f_author_prior_merge_rate,
-               ht.n_cr::DOUBLE     / nullif(ht.n_prior, 0) AS f_author_prior_cr_rate
+               ht.n_cr::DOUBLE     / nullif(ht.n_prior, 0) AS f_author_prior_cr_rate,
+
+               -- the same three scopes over the last 90 days only
+               hr.n_90 AS f_repo_90d_prs,
+               hr.n_cr_90::DOUBLE       / nullif(hr.n_90, 0) AS f_repo_90d_cr_rate,
+               hr.n_reviewed_90::DOUBLE / nullif(hr.n_90, 0) AS f_repo_90d_review_rate,
+               hr.n_merged_90::DOUBLE   / nullif(hr.n_90, 0) AS f_repo_90d_merge_rate,
+               ha.n_90 AS f_agent_repo_90d_prs,
+               ha.n_cr_90::DOUBLE / nullif(ha.n_90, 0) AS f_agent_repo_90d_cr_rate,
+               ht.n_90 AS f_author_90d_prs,
+               ht.n_cr_90::DOUBLE / nullif(ht.n_90, 0) AS f_author_90d_cr_rate,
+
+               -- A rate over 2 prior PRs and a rate over 200 look identical
+               -- without this. Shrink each toward the global rate in
+               -- proportion to how little evidence stands behind it: with
+               -- k=20, two observations keep a tenth of their own weight.
+               (coalesce(hr.n_cr, 0) + 20 * 0.1208) / (coalesce(hr.n_prior, 0) + 20)
+                                                               AS f_repo_cr_rate_smoothed,
+               (coalesce(ha.n_cr, 0) + 20 * 0.1208) / (coalesce(ha.n_prior, 0) + 20)
+                                                               AS f_agent_repo_cr_rate_smoothed,
+
+               -- Copilot's all_user row exists but is empty, so the author
+               -- features are missing for exactly its 98,384 PRs. Making that
+               -- explicit stops a tree from discovering the agent through a
+               -- missingness pattern and calling it an author effect.
+               CAST(au.created_at IS NULL AS INT) AS f_author_meta_missing
 
         FROM base b
         JOIN '{repo}' rp ON rp.id = b.repo_id
@@ -292,6 +332,20 @@ def build(drop: tuple[str, ...]) -> None:
     """
     rows = config.write_parquet(con, sql, OUT, expect_min=300_000)
     print(f"\n  wrote {rows:,} rows -> {OUT}")
+
+    # The words themselves, in their own small file. The model reads the text
+    # as well as measuring its shape -- that turned out to be worth more than
+    # any change of algorithm (+0.0246 PR-AUC against +0.006 for XGBoost).
+    # Kept separate from features.parquet because 361,296 bodies would make
+    # that file an order of magnitude bigger for every stage that reads it.
+    text_rows = config.write_parquet(con, f"""
+        SELECT id,
+               coalesce(title, '') || ' || ' || substr(coalesce(body, ''), 1, {BODY_SCAN})
+                   AS text
+        FROM '{pr}'
+    """, TEXT_OUT, expect_min=300_000)
+    print(f"  wrote {text_rows:,} rows -> {TEXT_OUT} "
+          f"({TEXT_OUT.stat().st_size / 1e6:.1f} MB)")
 
     cols = [c[0] for c in con.execute(f"DESCRIBE SELECT * FROM '{OUT.as_posix()}'").fetchall()]
     feats = [c for c in cols if c.startswith(("f_", "s_", "c_", "x_"))]

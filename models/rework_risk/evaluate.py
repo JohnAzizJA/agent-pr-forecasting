@@ -26,8 +26,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import config, metrics  # noqa: E402
+from aidev_common import config, metrics
 
 HERE = Path(__file__).resolve().parent
 OUTPUTS = HERE / "outputs"
@@ -52,7 +51,8 @@ def audit_sheet(run: Path, n: int) -> Path:
     """
     pred = pd.read_parquet(run / "predictions.parquet")
     pred = pred[pred.scheme == "time"] if (pred.scheme == "time").any() else pred
-    score_col = "p_histgb" if "p_histgb" in pred.columns else "p_logreg"
+    score_col = next(f"p_{m}" for m in ("lgbm_words", "histgb", "logreg")
+                     if f"p_{m}" in pred.columns)
     p = pred[score_col].to_numpy()
     hi = p >= np.quantile(p, 0.90)
     rng = np.random.default_rng(SEED)
@@ -100,7 +100,9 @@ def report(run: Path) -> str:
     meta = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
     rows = meta["metrics"]
     pred = pd.read_parquet(run / "predictions.parquet")
-    best = "histgb" if any(r["model"] == "histgb" for r in rows) else "logreg"
+    # The primary model first, then fall back through what the run has.
+    have = {r["model"] for r in rows}
+    best = next(m for m in ("lgbm_words", "histgb", "logreg") if m in have)
 
     out = [f"# Rework risk — {meta['label']} label, {meta['population']} population", ""]
     out += [f"- pin `{meta['pin']}`",
@@ -123,7 +125,7 @@ def report(run: Path) -> str:
             # and is used again further down.
             sz = v.get("size")
             top = max(x for k, x in v.items()
-                      if k in ("histgb", "logreg") and x is not None)
+                      if k in ("lgbm_words", "histgb", "logreg") and x is not None)
             if sz is not None and top <= sz:
                 lost.append((split, top, sz))
         out += ["## Does it beat PR size?", ""]
@@ -174,12 +176,38 @@ def report(run: Path) -> str:
             out.append(f"| {int(r['bin']) + 1} | {int(r['n']):,} | {r['predicted']:.3f} | {r['observed']:.3f} |")
         out += ["", f"ECE {metrics.expected_calibration_error(t.y.to_numpy(), t[f'p_{best}'].to_numpy()):.4f}", ""]
 
-        out += ["## What a reviewer would see", "",
-                "| review the top | PRs | share of sent-back PRs caught |", "|---|---|---|"]
+        # The model outputs a probability and a ranking. It does not choose a
+        # threshold, and it must not: the right cut depends on what a missed
+        # problem costs against what a wasted review costs, which is the
+        # team's business and not ours. What we owe them is this table -- every
+        # cut with its consequences, so the choice is informed rather than
+        # guessed. A threshold handed over without its consequences is not
+        # really a choice.
+        y_t, p_t = t.y.to_numpy(), t[f"p_{best}"].to_numpy()
+        out += ["## Choosing a threshold — this is the team's decision, not the model's", "",
+                "| flag PRs scoring above | PRs flagged | of those, really sent back | share of all sent-back PRs seen |",
+                "|---|---|---|---|"]
+        for thr in (0.50, 0.40, 0.30, 0.25, 0.20, 0.15, 0.10, 0.05):
+            m = p_t >= thr
+            n = int(m.sum())
+            if n == 0:
+                continue
+            out.append(f"| {thr:.0%} | {n:,} ({n / len(t):.1%}) | "
+                       f"{y_t[m].mean():.1%} | {y_t[m].sum() / y_t.sum():.1%} |")
+        out += ["",
+                "Read a row as: *flag everything the model scores above this, and you "
+                "review that many PRs; that share of them really do get sent back; and "
+                "you see that share of every PR that gets sent back.* Lower the "
+                "threshold to miss less, at the cost of reviewing more.", ""]
+
+        out += ["### The same thing by review budget", "",
+                "| review the top | PRs | share of all sent-back PRs seen |", "|---|---|---|"]
         for k in (0.05, 0.10, 0.20, 0.30, 0.50):
             out.append(f"| {k:.0%} | {max(1, int(len(t) * k)):,} | "
-                       f"{metrics.recall_at_k(t.y.to_numpy(), t[f'p_{best}'].to_numpy(), k):.1%} |")
-        out += [""]
+                       f"{metrics.recall_at_k(y_t, p_t, k):.1%} |")
+        out += ["",
+                "The model does not catch anything here. It scores and orders; a "
+                "reviewer working down that order is what finds the problems.", ""]
 
     # Per-agent on the time split: a model that works only on the largest
     # agent is a finding, not a failure, but it has to be visible.

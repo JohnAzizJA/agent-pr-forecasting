@@ -5,8 +5,21 @@ see then. No mining, no cloning: the label and every feature come from the
 pinned AIDev tables.
 
 ```powershell
-cd D:\GP\agent-pr-forecasting\models
-uv run rework_risk/run.py
+cd D:\GP\agent-pr-forecasting\models\rework_risk
+uv sync
+uv run run.py
+```
+
+## This folder is its own project
+
+It has its own `pyproject.toml`, `uv.lock` and `.venv`, so its LightGBM pin is
+its own business and no other model inherits it. The shared code arrives as an
+editable path dependency on `../common`, which is why `from aidev_common import
+config` works with no path juggling.
+
+```powershell
+uv sync                      # the model
+uv sync --extra experiments  # + XGBoost, only experiments/ needs it
 ```
 
 ## The two labels
@@ -56,16 +69,32 @@ maintainer sending work back.
 
 ## The negative class — a real decision, with a default
 
-Two populations, and the base rate moves by more than 2x between them:
+Two populations, and the base rate moves by nearly 4x between them:
 
-- **`reviewed` (the default)** — PRs that a human actually reviewed. Base rate
-  about 7.4%.
-- **`all`** — every PR. Base rate about 3.2%.
+- **`reviewed` (the default)** — the **95,888** PRs that a human other than the
+  author reviewed. Base rate **12.08%** (11,580 sent back, 84,308 not).
+- **`all`** — every one of the 361,296 PRs. Base rate **3.21%**.
 
 The default is `reviewed`, because **a PR nobody reviewed is not a PR that
 passed review — it is a PR with no recorded outcome.** Counting it as a
 negative is the same error this project already documents for target 1, where
 `bug_6m = 0` means "no fix found in 183 days", not "no bug".
+
+The three exclusions, which have to add back up to the whole table:
+
+| | PRs | why |
+|---|---|---|
+| nobody reviewed it at all | 205,538 | the outcome is **unobserved**, not negative |
+| only a bot reviewed it | 52,707 | still no human verdict — and a bot's verdict is this project's *subject*, not its ground truth |
+| the only human review was the author's own | 7,163 | self-correction, not a maintainer sending work back |
+| **a human other than the author reviewed it** | **95,888** | **the population** |
+
+205,538 + 52,707 + 103,051 = 361,296, and 103,051 − 7,163 = 95,888.
+
+Training on all 361,296 would quietly change the question to *"will anyone
+review this at all?"*, which is driven by whether the repository is still
+alive. A model that scores well by spotting abandoned projects is no use to a
+maintainer standing in front of their own queue.
 
 `--population all` trains the other way, and `run.py --both-populations`
 trains both so the cost of the choice is visible rather than argued about.
@@ -79,7 +108,11 @@ caveat printed: "not sent back yet" is not "not sent back".
 
 ## Features — PR-open only
 
-~40 features in groups. The ones that cost thought:
+**50 dense features** in groups, plus the PR's own words. The primary model
+hstacks a TF-IDF matrix of title and body (20,000 word 1–2 grams) beside the
+dense columns; measured against the dense-only model that is **+0.0246 PR-AUC
+[+0.0122, +0.0376]**, the largest single gain in this model. The dense
+features that cost thought:
 
 - **repository, agent and author history** — prior merge rate, review rate and
   change-request rate, computed from PRs **closed strictly before** this PR
@@ -142,32 +175,87 @@ outputs/<label>_<population>/
   audit_sample.csv                        stratified hand-audit sheet with PR URLs
 ```
 
-## Results — first trained models, 23 Nov 2026
+## Results — `lgbm_words`, 25 Nov 2026
 
-Strict label, later-in-time split. 16,762 test PRs, 9.84% base rate.
-`histgb` is calibrated with isotonic regression on the validation split.
+Strict label, `reviewed` population, 50 dense features plus the PR's words,
+isotonic calibration fitted on the validation split only. Later-in-time split,
+16,762 test PRs, 9.84% base rate.
 
 | model | PR-AUC | vs base | ROC-AUC | Brier | ECE | rec@10% | rec@20% |
 |---|---|---|---|---|---|---|---|
 | base rate | 0.0984 | 1.0x | 0.5000 | 0.0901 | 0.0371 | 10.2% | 21.3% |
 | size (baseline) | 0.1510 | 1.5x | 0.6488 | 0.0865 | 0.0157 | 18.8% | 35.3% |
-| logreg | 0.2103 | 2.1x | 0.6867 | 0.0840 | 0.0113 | 27.8% | 43.1% |
-| **histgb** | **0.2571** | **2.6x** | **0.7401** | **0.0812** | **0.0104** | **30.2%** | **48.7%** |
+| logreg | 0.2318 | 2.4x | 0.6982 | 0.0831 | 0.0134 | 29.5% | 44.8% |
+| histgb | 0.2567 | 2.6x | 0.7416 | 0.0811 | 0.0100 | 30.1% | 48.2% |
+| **lgbm_words** | **0.2979** | **3.0x** | **0.7740** | **0.0784** | **0.0061** | **34.1%** | **52.9%** |
 
-**Reviewing the top 20% this flags catches 48.7% of the PRs that get sent
-back**, against 21.3% for reviewing 20% at random. Calibration holds decile by
-decile — predicted 0.012 against observed 0.016 in the lowest, 0.329 against
-0.299 in the highest.
+**The output is a probability, not a verdict.** The model does not catch
+anything and it does not pick a threshold: where to cut depends on what a
+missed problem costs against what a wasted review costs, which is the team's
+business and not this model's. `REPORT.md` prints every cut with its
+consequences — on this split, flag at 30% and you review 898 PRs of which
+40.2% really were sent back; flag at 15% and you review 3,000 at 27.4%
+precision, covering half of everything that was sent back.
 
-Transfer, PR-AUC against base rate: unseen organisation **2.5x**; held-out
-agent between **1.7x** (Google_Jules) and **3.1x** (Cursor). `check_disjoint`
-passed on every fold.
+Calibration holds decile by decile, ECE 0.0061, so a "37%" shown to a reviewer
+means roughly 37 in 100.
 
-### Does it beat PR size?
+### All eight folds, and the binding comparison
+
+| fold | n | base | PR-AUC | lift | size | rec@20% | ECE |
+|---|---|---|---|---|---|---|---|
+| later in time | 16,762 | 9.84% | 0.2979 | 3.03x | 0.1510 | 52.9% | 0.0061 |
+| unseen organisation | 21,003 | 11.91% | 0.3414 | 2.87x | 0.1896 | 52.6% | 0.0065 |
+| held-out Copilot | 39,057 | 15.51% | 0.3936 | 2.54x | 0.2444 | 50.7% | 0.0357 |
+| held-out Devin | 4,436 | 11.70% | 0.2883 | 2.46x | 0.1860 | 51.8% | 0.0390 |
+| held-out Google_Jules | 676 | 12.87% | 0.2669 | 2.07x | 0.1516 | 36.8% | 0.0365 |
+| held-out Claude_Code | 33,418 | 9.52% | 0.2114 | 2.22x | 0.1401 | 43.7% | 0.0167 |
+| held-out Cursor | 1,944 | 5.92% | 0.1907 | 3.22x | 0.0997 | 51.3% | 0.0193 |
+| held-out OpenAI_Codex | 4,275 | 8.35% | 0.1652 | 1.98x | 0.1203 | 43.7% | 0.0085 |
+
+**It beats PR size on all eight**, and `check_disjoint` passed on every fold.
+Lift never falls below 2x, even on an agent the model has never seen, so the
+signal is not one agent's habits.
+
+**Calibration degrades on an unseen agent** — ECE rises from 0.0061 to 0.0357
+on held-out Copilot. The *ranking* transfers; the *probability* does not. A new
+agent needs the calibrator refitted before the number on screen can be read as
+a percentage.
+
+### How the model was chosen, not assumed
+
+Paired bootstrap, 2,000 resamples, the same resampled rows scored by both
+models, so the interval is on the *difference* rather than on either score:
+
+| change | delta PR-AUC | 95% interval | adopted |
+|---|---|---|---|
+| **+ the PR's words (TF-IDF)** | **+0.0246** | **[+0.0122, +0.0376]** | **yes** |
+| **+ more capacity** | **+0.0073** | **[+0.0006, +0.0140]** | **yes** |
+| XGBoost instead of histgb | +0.0062 | [−0.0023, +0.0146] | no — indistinguishable |
+| LightGBM instead of histgb | +0.0061 | [−0.0018, +0.0143] | no — indistinguishable |
+| random forest | +0.0069 | [−0.0028, +0.0172] | no — indistinguishable |
+| three further tuning changes | +0.0034 | [−0.0027, +0.0099] | no |
+| dropping zero-importance features | −0.0041 | — | no, it was worse |
+
+**Which library barely matters; what you feed it does.** The negative results
+are kept on purpose: character n-grams and separate title/body vectorizers did
+nothing measurable. `experiments/choose_algorithm.py` and
+`experiments/tune_hyperparams.py` reproduce every row.
+
+Permutation importance by feature family: agent history +0.0848, repo history
++0.0662, writing +0.0593, popularity +0.0196, repository +0.0110, author
+history +0.0099, author +0.0075, timing +0.0004, issues −0.0037.
+
+### The broad label
+
+These broad-label numbers are from the **earlier 39-feature run**;
+`lgbm_words` has never been fitted on the broad label. `histgb` scored 0.3971
+against a 26.00% base rate and the size baseline scored 0.3933, which looks
+like a tie and is not a fair fight:
 
 | label | verdict |
 |---|---|
-| strict | **yes, on all 8 folds** |
+| strict | **yes, beats size on all 8 folds** |
 | broad | **no — size wins on the 6 agent folds**, ties on time and org |
 
 The broad result is a property of the comparison, not a weak model. Size is
@@ -189,7 +277,7 @@ precision is not publishable.
 
 ## Measured feature coverage, and two things it revealed
 
-From the build log (`uv run rework_risk/features.py` prints this every run):
+From the build log (`uv run features.py` prints this every run):
 
 | feature | missing | why |
 |---|---|---|

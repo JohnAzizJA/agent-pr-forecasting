@@ -45,3 +45,24 @@ Thumbs.db
 mining/data/
 mining/logs/
 *.log
+
+# temporary git clones made while mining (CLONE_DIR)
+clones/
+
+# editor/session backups
+*.bak
+*.bak[0-9]
+
+# holds a pasted token; never commit it
+mining/retry_commands.txt
+
+# DuckDB spill-to-disk directory, created in the cwd when a query exceeds RAM
+.tmp/
+
+# dataset/ -- the pulled AIDev tables (see dataset/README.md)
+dataset/data/
+
+# models/ -- per-model intermediates, trained models, metrics (see MODELS.md)
+# Each model is its own uv project with its own venv; uv.lock IS committed,
+# because a lock file is the record of what the numbers were produced with.
+models/*/data/

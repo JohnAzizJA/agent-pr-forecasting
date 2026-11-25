@@ -1,0 +1,34 @@
+[project]
+# One project per model, with its own lock and its own virtual environment.
+# A model can then pin whatever it needs without forcing that choice on the
+# others: this one carries LightGBM, and a later model that wants PyTorch or
+# a transformer stack will not drag it into here.
+name = "rework-risk"
+version = "0.1.0"
+description = "Target 3 -- will this agent pull request be sent back? (see README.md)"
+requires-python = ">=3.12"
+dependencies = [
+    "aidev-common",
+    "duckdb>=1.1",
+    "pandas>=2.2",
+    "numpy>=1.26",
+    "pyarrow>=16",
+    "scikit-learn>=1.5",
+    # The primary model. Chosen for two practical reasons, not accuracy: it
+    # takes a sparse matrix, which is what lets 20,000 TF-IDF columns sit
+    # beside the 50 dense features, and it fits in a quarter of the time of
+    # scikit-learn's own booster. Measured against XGBoost and a random
+    # forest, all three scored within noise of each other.
+    "lightgbm>=4.5",
+]
+
+[project.optional-dependencies]
+# Only experiments/choose_algorithm.py needs this, and it is a ~200 MB wheel.
+# Install with:  uv sync --extra experiments
+experiments = ["xgboost>=2.1"]
+
+[tool.uv.sources]
+aidev-common = { path = "../common", editable = true }
+
+[tool.uv]
+package = false

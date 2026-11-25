@@ -13,8 +13,25 @@ Shared by every model. Two things live here and nowhere else:
 import os
 from pathlib import Path
 
-# models/ -> repo root -> dataset/data/raw
-ROOT = Path(__file__).resolve().parents[2]
+def _find_root() -> Path:
+    """Walk up until the directory holding both dataset/ and models/ is found.
+
+    Searched rather than counted: this file has already moved one level
+    deeper once (common/ -> common/aidev_common/), and a hardcoded
+    parents[2] silently resolves to the wrong directory when that happens,
+    leaving every path plausible and wrong.
+    """
+    here = Path(__file__).resolve()
+    for d in here.parents:
+        if (d / "dataset").is_dir() and (d / "models").is_dir():
+            return d
+    raise SystemExit(
+        f"cannot locate the project root above {here}\n"
+        f"  expected an ancestor directory containing both dataset/ and models/"
+    )
+
+
+ROOT = _find_root()
 RAW = ROOT / "dataset" / "data" / "raw"
 MODELS = ROOT / "models"
 

@@ -27,6 +27,7 @@ finished model.
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import sys
 import time
@@ -35,8 +36,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import config, metrics, splits  # noqa: E402
+from aidev_common import config, metrics, splits
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
@@ -56,6 +56,20 @@ def load(label: str, population: str, min_obs_days: float) -> pd.DataFrame:
     if len(df) != len(lab):
         raise SystemExit(f"join lost rows: {len(lab):,} labels -> {len(df):,}; "
                          f"labels and features are out of sync, rebuild both")
+
+    # The PR's own words. Measured to be worth more than any change of
+    # algorithm: +0.0246 PR-AUC against +0.006 for XGBoost, both against the
+    # same paired bootstrap. Optional so the pipeline still runs if the text
+    # file has not been built.
+    tpath = DATA / "text.parquet"
+    if tpath.exists():
+        txt = pd.read_parquet(tpath).set_index("id")
+        df["text"] = df.id.map(txt.text).fillna("")
+        del txt
+    else:
+        df["text"] = ""
+        print(f"  NOTE  {tpath.name} missing, so the primary model loses the text "
+              f"features; rebuild with:  uv run rework_risk/features.py")
 
     col = f"label_{label}"
     if df[col].isna().all():
@@ -91,7 +105,8 @@ def load(label: str, population: str, min_obs_days: float) -> pd.DataFrame:
     return df.reset_index(drop=True)
 
 
-def build_models(feature_cols: list[str], cat_cols: list[str], have_size: bool):
+def build_models(feature_cols: list[str], cat_cols: list[str], have_size: bool,
+                 have_text: bool = False):
     from sklearn.compose import ColumnTransformer
     from sklearn.ensemble import HistGradientBoostingClassifier
     from sklearn.impute import SimpleImputer
@@ -136,6 +151,62 @@ def build_models(feature_cols: list[str], cat_cols: list[str], have_size: bool):
 
     models = {"logreg": logreg, "histgb": histgb}
 
+    # ---- the primary model: LightGBM over the dense features AND the words --
+    # Chosen by measurement, not preference. Against the same split and the
+    # same paired bootstrap over 2,000 resamples:
+    #
+    #   lightgbm + words   0.2815  +0.0246 [+0.0122, +0.0376]  adopted
+    #   random forest      0.2640  +0.0069 [-0.0028, +0.0172]  noise
+    #   lightgbm (dense)   0.2631  +0.0061 [-0.0018, +0.0143]  noise
+    #   xgboost            0.2629  +0.0062 [-0.0023, +0.0146]  noise
+    #   histgb (dense)     0.2571   reference
+    #
+    # So the win is the text, not the library. LightGBM earns its place by
+    # taking a sparse matrix directly, which lets the 20,000 TF-IDF columns sit
+    # beside the dense features with nothing thrown away -- and it fits in a
+    # quarter of HistGradientBoosting's time.
+    if have_text:
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        from sklearn.preprocessing import FunctionTransformer
+
+        # -1 for missing, not NaN: the dense block is hstacked into a sparse
+        # matrix beside the text, and a sentinel keeps "unknown" distinct from
+        # a true zero without relying on sparse NaN semantics. This is the
+        # exact encoding the measurement above was made with.
+        fill = FunctionTransformer(
+            lambda a: np.nan_to_num(np.asarray(a, dtype=float), nan=-1.0),
+            feature_names_out="one-to-one")
+        text_pre = ColumnTransformer(
+            [("txt", TfidfVectorizer(max_features=20000, ngram_range=(1, 2), min_df=5,
+                                     strip_accents="unicode", lowercase=True,
+                                     sublinear_tf=True), "text"),
+             ("cat", Pipeline([("ord", OrdinalEncoder(handle_unknown="use_encoded_value",
+                                                      unknown_value=np.nan,
+                                                      encoded_missing_value=np.nan)),
+                               ("fill", fill)]), cat_cols),
+             ("num", fill, num_cols)],
+            remainder="drop", sparse_threshold=1.0)
+        # Capacity settings from rework_risk/tune.py. Seven variants were tried
+        # and this is the ONLY one whose paired-bootstrap interval cleared zero
+        # on its own: +0.0073 [+0.0006, +0.0140] against the 600-tree/31-leaf
+        # default.
+        #
+        # A combination that also dropped the low-importance features and added
+        # title character n-grams scored higher still (0.2962 against 0.2928),
+        # but tested directly against this config it came to +0.0034
+        # [-0.0027, +0.0099] -- indistinguishable, at 2.7x the training time.
+        # Both of those components measured as no-evidence individually, so
+        # taking the bundle because it topped the table is precisely the
+        # test-set overfitting the bootstrap is there to prevent.
+        import lightgbm as lgb
+        models["lgbm_words"] = Pipeline([
+            ("pre", text_pre),
+            ("clf", lgb.LGBMClassifier(
+                n_estimators=1500, learning_rate=0.035, num_leaves=63,
+                min_child_samples=25, colsample_bytree=0.4, reg_lambda=5.0,
+                subsample=0.85, subsample_freq=1,
+                random_state=SEED, n_jobs=2, verbose=-1))])
+
     if have_size:
         # x_, not f_: these cover the PR's whole history because AIDev has no
         # commit timestamps, so the baseline sees post-review commits that the
@@ -162,14 +233,57 @@ def fit_predict(models: dict, df: pd.DataFrame, split: pd.Series) -> dict:
 
     for name, model in models.items():
         t0 = time.time()
-        model.fit(df[tr], y_tr)
-        p_va = model.predict_proba(df[va])[:, 1]
-        p_te = model.predict_proba(df[te])[:, 1]
+        clf = model.named_steps["clf"] if hasattr(model, "named_steps") else model
+        # Detect LightGBM by its class, NOT by hasattr(clf, "best_iteration_").
+        # That attribute is a property raising NotFittedError before the model
+        # is fitted, so hasattr() returns False and the check silently never
+        # matches. It cost a 35-minute run that built all 1,500 trees with no
+        # early stopping and scored 0.2605 instead of 0.2928.
+        if type(clf).__module__.split(".")[0] == "lightgbm":
+            # LightGBM needs early stopping or 1,500 trees all get built, which
+            # both overfits and wastes minutes. A Pipeline cannot forward an
+            # eval_set, because that set has to be transformed first -- so the
+            # preprocessor is fitted, both splits are transformed, and only
+            # then is the classifier fitted with its stopping set. This is the
+            # same two-stage fit the tuning run measured.
+            import lightgbm as lgb
+            pre = model.named_steps["pre"]
+            Xtr = pre.fit_transform(df[tr], y_tr)
+            Xva = pre.transform(df[va])
+            clf.fit(Xtr, y_tr, eval_set=[(Xva, df.y[va].to_numpy())],
+                    eval_metric="average_precision",
+                    callbacks=[lgb.early_stopping(40, verbose=False)])
+            # Free each matrix as soon as it is finished with, rather than
+            # holding train, valid and test alive together. The 20,000 TF-IDF
+            # columns make each one large, and this run has already been
+            # killed once for system memory pressure on a 7.7 GB machine.
+            del Xtr
+            gc.collect()
+            p_va = clf.predict_proba(Xva)[:, 1]
+            del Xva
+            gc.collect()
+            Xte = pre.transform(df[te])
+            p_te = clf.predict_proba(Xte)[:, 1]
+            del Xte
+            gc.collect()
+        else:
+            model.fit(df[tr], y_tr)
+            p_va = model.predict_proba(df[va])[:, 1]
+            p_te = model.predict_proba(df[te])[:, 1]
         # Isotonic on the validation split only. out_of_bounds="clip" keeps
         # test scores outside the validation range from becoming NaN.
         iso = IsotonicRegression(out_of_bounds="clip", y_min=0.0, y_max=1.0)
         iso.fit(p_va, df.y[va].to_numpy())
-        preds[name] = iso.predict(p_te)
+        # Keep the shown probability away from 0% and 100%. Isotonic's end
+        # bins are flat, so without this it emitted exactly 0.0% for 386 test
+        # PRs -- one of which WAS sent back -- and exactly 100% for 5, on the
+        # strength of 5 validation PRs. Neither claim is supportable, and a
+        # reviewer told "0%" reads it as "cannot happen".
+        #
+        # Every clipped PR already shared one isotonic value, so they stay
+        # tied: the ranking, PR-AUC and ROC-AUC are untouched. Only the
+        # honesty of the displayed number changes.
+        preds[name] = np.clip(iso.predict(p_te), 0.001, 0.99)
         print(f"    {name:<8} fitted in {time.time() - t0:>6.1f}s")
     return preds
 
@@ -184,7 +298,9 @@ def run(label: str, population: str, min_obs_days: float, schemes: list[str]) ->
     for c in cat_cols:
         df[c] = df[c].astype("object").where(df[c].notna(), "<none>").astype(str)
     have_size = "x_churn_total" in df.columns and df["x_churn_total"].notna().any()
-    print(f"  features    {len(feature_cols)} ({len(cat_cols)} categorical)")
+    have_text = bool(df["text"].str.len().gt(0).any())
+    print(f"  features    {len(feature_cols)} dense ({len(cat_cols)} categorical)"
+          + ("  + the PR text" if have_text else "  (no text)"))
     if not have_size:
         print("  BASELINE MISSING: no PR size on disk, so the binding "
               "'must beat PR size' comparison is NOT in this run")
@@ -215,7 +331,7 @@ def run(label: str, population: str, min_obs_days: float, schemes: list[str]) ->
                 print("    skipped: empty test split, or no positives to learn from")
                 continue
 
-            models = build_models(feature_cols, cat_cols, have_size)
+            models = build_models(feature_cols, cat_cols, have_size, have_text)
             preds = fit_predict(models, df, split)
 
             te = split == splits.TEST
