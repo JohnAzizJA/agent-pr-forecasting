@@ -131,8 +131,8 @@ machines.
 
 ### Rule 2 — Everyone uses the same dataset version
 
-Already handled in code: `select_targets.py` pins dataset commit
-`87c6c3b38ecaf4d689ac9d88c1905af44480aae7` and writes it to
+Already handled in code: `select_targets.py` pins dataset `hao-li/AIDev` (v5 tag) at commit
+`b8dc67df93e7c11f6f20c84129db7232eb1ec253` and writes it to
 `data/dataset_revision.txt`.
 
 **Never pass `--revision`.** The dataset is marked work-in-progress upstream

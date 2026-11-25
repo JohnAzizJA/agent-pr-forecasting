@@ -8,9 +8,17 @@ disagree with itself.
 import os
 from pathlib import Path
 
+# AIDev v5 is the `v5` tag of hao-li/AIDev. Pin the commit, never the tag or
+# main: upstream main moves with new releases.
 DATASET = "hao-li/AIDev"
-REVISION = "c63c8a57a2de34fc03fa83722412824af4d8753b"
+REVISION = "b8dc67df93e7c11f6f20c84129db7232eb1ec253"
 BASE = f"hf://datasets/{DATASET}@{REVISION}/"
+
+# pr_task_type is not in v5. It is read, for that one table only, from
+# hao-li/AIDev-7.6M: a frozen copy whose other tables are byte-identical to v5.
+TASK_TYPE_DATASET = "hao-li/AIDev-7.6M"
+TASK_TYPE_REVISION = "87c6c3b38ecaf4d689ac9d88c1905af44480aae7"
+TASK_TYPE_BASE = f"hf://datasets/{TASK_TYPE_DATASET}@{TASK_TYPE_REVISION}/"
 
 # The dataset stops here, so nothing after it is observable. Any label with an
 # observation window has to account for PRs created close to this date.

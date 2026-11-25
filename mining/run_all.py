@@ -137,7 +137,7 @@ if __name__ == "__main__":
     if a.skip_select and os.path.exists("data/pilot_repos.csv"):
         step("1. Selecting repos (skipped: reusing data/pilot_repos.csv)")
     else:
-        step(f"1. Selecting {a.n_repos} repos from AIDev-7.6M")
+        step(f"1. Selecting {a.n_repos} repos from AIDev v5")
         run("src/select_targets.py", "--n-repos", str(a.n_repos))
     step("2. Mining (resumable: finished repos are skipped)")
     run("src/run.py", "--repos", "data/pilot_repos.csv", "--workers", str(a.workers))

@@ -5,7 +5,7 @@ description: AIDev dataset tables, key columns and gotchas (no commit timestamps
 
 # AIDev: tables and gotchas
 
-Source: Hugging Face `hao-li/AIDev`, v5, pinned to commit `c63c8a57a2de34fc03fa83722412824af4d8753b` (`AIDEV_REVISION`).
+Source: Hugging Face `hao-li/AIDev`, v5, pinned to commit `b8dc67df93e7c11f6f20c84129db7232eb1ec253` (the `v5` tag; `AIDEV_REVISION`).
 The repo's `main` branch moves with new releases, so always use the pin. Read with DuckDB from `AIDEV_BASE`.
 Column names below come from the dataset's schema page. Run `DESCRIBE` on a table before relying on a
 column you have not used yet.
@@ -40,4 +40,4 @@ column you have not used yet.
 6. **Open question:** whether `devin-ai-integration[bot]` comments are real reviews.
 7. **Force-pushed PRs** (about 3%) break commit order and are excluded.
 8. **No issue labels** in `issue`; bug labels need the GitHub API (mining only).
-9. `pr_task_type` exists only under the v3 tag.
+9. `pr_task_type` is not in v5; it comes from the frozen `hao-li/AIDev-7.6M` copy.

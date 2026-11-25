@@ -1,6 +1,6 @@
 # AIDev post-merge bug mining (pilot kit)
 
-Mines git history + GitHub issues for repos in AIDev-7.6M and builds the post-merge bug label
+Mines git history + GitHub issues for repos in AIDev v5 (hao-li/AIDev) and builds the post-merge bug label
 (`bug_6m`: a bug fix within ~6 months blames lines back to the agent PR).
 
 ## Folder layout

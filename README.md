@@ -29,7 +29,9 @@ models/<name>/     one folder per model (hotspots, rework, ai_comments, rules, a
 mining/            MA-SZZ mining kit for AI debt and escape risk labels
 companion/         the explaining language model
 app/               backend (FastAPI) and frontend (React + TypeScript)
+dataset/           AIDev pull script (standalone)
 scripts/           team scripts, e.g. new_model.py
+data/              local data, gitignored
 docs/              project documents
 .claude/           Claude Code rules, skills and agents shared by the team
 ```

@@ -10,18 +10,21 @@ fi
 
 list=$(mktemp)
 trap 'rm -f "$list"' EXIT
-git diff --cached --name-only --diff-filter=ACM > "$list"
+git diff --cached --name-only --diff-filter=ACMR > "$list"
 [ -s "$list" ] || exit 0
 
 max=2097152  # 2 MB
 fail=0
 
-# Data, model files, secrets and large files never go into git. Paths may contain spaces.
+# Data, outputs, model files, logs, secrets and large files never go into git. Paths may contain spaces.
 while IFS= read -r f; do
   case "$f" in
-    .env.example) ;;
-    *.parquet|*.duckdb|*.db|*.pkl|*.joblib|.env|.env.*|*/.env)
-      echo "pre-commit: $f is data, a model file or a secret; it is not committed." >&2
+    .env.example|*/.env.example|data/.gitkeep) ;;
+    *.parquet|*.duckdb|*.db|*.pkl|*.joblib|*.log|.env|.env.*|*/.env|*/.env.*)
+      echo "pre-commit: $f is data, a model file, a log or a secret; it is not committed." >&2
+      fail=1; continue ;;
+    data/*|outputs/*|*/outputs/*|mlruns/*|mining/data/*|mining/logs/*)
+      echo "pre-commit: $f is in a data, output or log folder; it is not committed." >&2
       fail=1; continue ;;
   esac
   case "$f" in

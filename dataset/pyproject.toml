@@ -5,7 +5,7 @@
 # on a machine that has no modelling stack installed at all.
 name = "aidev-dataset"
 version = "0.1.0"
-description = "Pull the pinned AIDev-7.6M tables to local parquet (see README.md)"
+description = "Pull the pinned AIDev v5 tables to local parquet (see README.md)"
 requires-python = ">=3.12"
 dependencies = [
     "duckdb>=1.1",

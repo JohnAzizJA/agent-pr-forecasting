@@ -57,10 +57,10 @@ TABLES = {
     "related_issue": "SELECT * FROM '{base}related_issue.parquet'",
     "issue": "SELECT * FROM '{base}issue.parquet'",
     "all_user": "SELECT * FROM '{base}all_user.parquet'",
-    # Readable only at our pin: upstream deleted this table after 2026-10-19.
-    # RQ7 (do different agents fail on the same kinds of tasks) needs it, and
-    # there is no second chance to fetch it.
-    "pr_task_type": "SELECT * FROM '{base}pr_task_type.parquet'",
+    # Not in v5: read from the frozen hao-li/AIDev-7.6M copy (config.TASK_TYPE_BASE),
+    # the only table that does not come from config.BASE. RQ7 (do different
+    # agents fail on the same kinds of tasks) needs it.
+    "pr_task_type": "SELECT * FROM '" + config.TASK_TYPE_BASE + "pr_task_type.parquet'",
     "pr_timeline": (
         "SELECT pr_id, event, commit_id, created_at, actor, message "
         "FROM '{base}pr_timeline.parquet' WHERE event IN " + str(TIMELINE_EVENTS)
@@ -78,7 +78,7 @@ EXPECTED_ROWS = {
     "pr_commits": 1718829,
     "related_issue": 100050,
     "issue": 72664,
-    "pr_task_type": 32702,
+    "pr_task_type": 32702,  # measured at config.TASK_TYPE_REVISION
 }
 
 ap = argparse.ArgumentParser()

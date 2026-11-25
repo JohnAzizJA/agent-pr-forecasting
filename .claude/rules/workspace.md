@@ -61,5 +61,6 @@ Every model writes the same files, at paths from `core.config`:
   pytest. Run them from their own folder as their README says.
 
 ## Code that is not a model
-- `core/`, `companion/` and `app/backend/` are uv workspace members with the same `src/` and `tests/` layout.
+- `core/` and `models/*` are the uv workspace members. `companion/` and `app/backend/` become members, with
+  the same `src/` and `tests/` layout, when their first story creates them.
 - `app/frontend/` uses one package manager, and its lockfile is committed.
