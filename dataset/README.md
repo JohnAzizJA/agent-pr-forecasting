@@ -10,7 +10,7 @@ touching the thing that fetches the data.
 ## Run it
 
 ```powershell
-cd D:\GP\agent-pr-forecasting\dataset
+cd dataset
 uv sync
 uv run src/pull.py
 uv run src/pull.py --verify

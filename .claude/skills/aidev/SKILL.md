@@ -5,7 +5,8 @@ description: AIDev dataset tables, key columns and gotchas (no commit timestamps
 
 # AIDev: tables and gotchas
 
-Source: Hugging Face `hao-li/AIDev`, v5 (same data as AIDev-7.6M). Read with DuckDB from `AIDEV_BASE`.
+Source: Hugging Face `hao-li/AIDev-7.6M` at the commit in `AIDEV_REVISION`, a frozen copy byte-identical to
+`hao-li/AIDev` at tag `v5` (cite the main repo). Read with DuckDB from `AIDEV_BASE`.
 Column names below come from the dataset's schema page. Run `DESCRIBE` on a table before relying on a
 column you have not used yet.
 

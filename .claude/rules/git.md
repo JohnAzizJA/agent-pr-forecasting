@@ -1,7 +1,7 @@
 # Git rules
 
-The user handles all git. You never commit, push, merge, rebase, stash, restore, create or switch branches.
-These commands are also blocked in `settings.json`.
+The user handles all git. You never commit, push, pull, merge, rebase, stash, restore, create or switch
+branches. Most of these commands are also blocked in `settings.json`; the rest are still off limits.
 
 ## Branching
 - One **feature branch** per area, created from `main`:

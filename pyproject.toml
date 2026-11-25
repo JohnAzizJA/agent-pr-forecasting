@@ -16,7 +16,7 @@ dev = [
 [tool.ruff]
 line-length = 110
 target-version = "py312"
-extend-exclude = ["mining", "**/notebooks"]
+extend-exclude = ["mining", "dataset", "**/notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

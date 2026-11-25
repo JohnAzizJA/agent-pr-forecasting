@@ -1,7 +1,7 @@
 [project]
 name = "core"
 version = "0.1.0"
-description = "Add your description here"
+description = "Shared code for all models"
 authors = [
     { name = "John", email = "johnazizja10@gmail.com" }
 ]

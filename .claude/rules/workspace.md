@@ -4,7 +4,7 @@ Everyone on the team, human or Claude, sets up and works in the repository the s
 
 ## Tools
 - Python 3.12, pinned in the root `.python-version`. Members do not pin their own.
-- uv for everything Python. The root `pyproject.toml` pins the uv version (`[tool.uv] required-version`).
+- uv 0.11 or newer for everything Python (the root `pyproject.toml` sets this minimum).
   Never use pip, conda or a hand-made virtualenv.
 - One workspace, one `uv.lock` at the root, one `.venv` at the root. After pulling, run `make install`
   (`uv sync --all-packages`).
@@ -40,8 +40,9 @@ Every model writes the same files, at paths from `core.config`:
 ## Configuration and data
 - Settings come from `.env` through `core.config`. `.env.example` lists every variable; add a new variable
   there in the same change. Never read `os.environ` outside `core.config`.
-- AIDev is read only through `core/` with the dataset revision pinned in `core.config`, so everyone sees
-  the same data.
+- AIDev comes from one source for everyone: `hao-li/AIDev-7.6M` at the commit pinned in `AIDEV_REVISION`
+  (a frozen copy, byte-identical to `hao-li/AIDev` at tag `v5`). Never switch repo or revision in one place
+  only. Model code reads AIDev through `core/`.
 - Local data lives under `data/`: `data/raw/` (downloaded tables), `data/mined/` (mining output),
   `data/interim/` (anything else). It is gitignored.
 - One random seed, `core.config.SEED`, used everywhere.
@@ -54,6 +55,11 @@ Every model writes the same files, at paths from `core.config`:
 - MLflow, one experiment per model named after it. Run names `PRF-<number>-<short-name>`; each run is
   tagged with the story, the git commit, the data revision and the split.
 - `mlruns/` is local and gitignored. Results the team needs go in the model's README experiment log.
+
+## Standalone tools
+- `mining/` (the MA-SZZ kit) and `dataset/` (the AIDev pull script) are standalone uv projects with
+  their own `uv.lock` and Python pin. They are not workspace members and are excluded from ruff and
+  pytest. Run them from their own folder as their README says.
 
 ## Code that is not a model
 - `core/`, `companion/` and `app/backend/` are uv workspace members with the same `src/` and `tests/` layout.

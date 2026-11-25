@@ -7,7 +7,8 @@ review is needed while a PR is open, and learn from the outcomes afterwards.
 The product forecasts, prioritizes and explains. It never approves, blocks or merges PRs, never writes
 review comments on code, and never writes or fixes code.
 
-Data: the AIDev dataset (Hugging Face `hao-li/AIDev`, v5), AIDev-pop subset: 361k agent PRs from
+Data: the AIDev dataset v5 (Hugging Face `hao-li/AIDev-7.6M` at a pinned commit, identical to
+`hao-li/AIDev` at tag `v5`), AIDev-pop subset: 361k agent PRs from
 25.4k repositories with 100+ stars, data up to 2026-03-31, plus git history mined from a sample of
 those repositories.
 
@@ -47,9 +48,13 @@ models/<model>/       one folder per model, created with scripts/new_model.py (l
 mining/               the validated MA-SZZ v4.4 mining kit (AI debt and escape risk labels)
 companion/            the explaining language model
 app/                  backend and frontend
+dataset/              AIDev pull script (standalone)
 scripts/              team scripts, e.g. new_model.py
 data/                 local data, gitignored
 ```
+
+Modules named in these files that do not exist yet (`core/splits.py`, `core/accounts.py`, `core.config`,
+`core.prediction`) are the planned layout; they are created by `feature/core` stories.
 
 ## Rules, skills and agents
 

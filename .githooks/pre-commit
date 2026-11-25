@@ -8,37 +8,49 @@ if [ "$branch" = "main" ]; then
   exit 1
 fi
 
-staged=$(git diff --cached --name-only --diff-filter=ACM)
-[ -z "$staged" ] && exit 0
+list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+git diff --cached --name-only --diff-filter=ACM > "$list"
+[ -s "$list" ] || exit 0
 
-# Data, model files and secrets never go into git.
-for f in $staged; do
+max=2097152  # 2 MB
+fail=0
+
+# Data, model files, secrets and large files never go into git. Paths may contain spaces.
+while IFS= read -r f; do
   case "$f" in
-    *.parquet|*.duckdb|*.db|*.pkl|*.joblib|.env|.env.*)
-      [ "$f" = ".env.example" ] && continue
+    .env.example) ;;
+    *.parquet|*.duckdb|*.db|*.pkl|*.joblib|.env|.env.*|*/.env)
       echo "pre-commit: $f is data, a model file or a secret; it is not committed." >&2
-      exit 1 ;;
-    uv.lock|*/package-lock.json|*/pnpm-lock.yaml) continue ;;
+      fail=1; continue ;;
   esac
-  if [ "$(wc -c < "$f")" -gt 2000000 ]; then
+  case "$f" in
+    uv.lock|*/uv.lock|*/package-lock.json|*/pnpm-lock.yaml) continue ;;
+  esac
+  size=$(wc -c < "$f" | tr -d ' ')
+  if [ "$size" -gt "$max" ]; then
     echo "pre-commit: $f is over 2 MB. Large files belong in data/ or outputs/." >&2
-    exit 1
+    fail=1
   fi
-done
+done < "$list"
+[ "$fail" -eq 0 ] || exit 1
 
-# Python: lint and format.
-py=$(printf '%s\n' "$staged" | grep -E '\.py$' || true)
-if [ -n "$py" ]; then
-  uv run ruff check $py || { echo "pre-commit: fix the lint errors above (make lint)." >&2; exit 1; }
-  uv run ruff format --check $py || { echo "pre-commit: run make format." >&2; exit 1; }
+# Python: lint and format the staged .py files.
+if grep -qE '\.py$' "$list"; then
+  grep -E '\.py$' "$list" | tr '\n' '\0' | xargs -0 uv run ruff check \
+    || { echo "pre-commit: fix the lint errors above (make lint)." >&2; exit 1; }
+  grep -E '\.py$' "$list" | tr '\n' '\0' | xargs -0 uv run ruff format --check \
+    || { echo "pre-commit: run make format." >&2; exit 1; }
 fi
 
 # Notebooks: outputs cleared.
-for f in $(printf '%s\n' "$staged" | grep -E '\.ipynb$' || true); do
+while IFS= read -r f; do
+  case "$f" in *.ipynb) ;; *) continue ;; esac
   if ! uv run python -c "import json,sys; nb=json.load(open(sys.argv[1], encoding='utf-8')); sys.exit(any(c.get('outputs') for c in nb['cells']))" "$f"; then
     echo "pre-commit: clear the outputs of $f before committing." >&2
-    exit 1
+    fail=1
   fi
-done
+done < "$list"
+[ "$fail" -eq 0 ] || exit 1
 
 exit 0
