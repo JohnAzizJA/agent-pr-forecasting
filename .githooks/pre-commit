@@ -1,0 +1,44 @@
+#!/bin/sh
+# Team pre-commit hook. Enable once per clone:  git config core.hooksPath .githooks
+# Skipping it with --no-verify is for emergencies only.
+
+branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+if [ "$branch" = "main" ]; then
+  echo "pre-commit: no direct commits to main. Commit on a story branch and open a PR." >&2
+  exit 1
+fi
+
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$staged" ] && exit 0
+
+# Data, model files and secrets never go into git.
+for f in $staged; do
+  case "$f" in
+    *.parquet|*.duckdb|*.db|*.pkl|*.joblib|.env|.env.*)
+      [ "$f" = ".env.example" ] && continue
+      echo "pre-commit: $f is data, a model file or a secret; it is not committed." >&2
+      exit 1 ;;
+    uv.lock|*/package-lock.json|*/pnpm-lock.yaml) continue ;;
+  esac
+  if [ "$(wc -c < "$f")" -gt 2000000 ]; then
+    echo "pre-commit: $f is over 2 MB. Large files belong in data/ or outputs/." >&2
+    exit 1
+  fi
+done
+
+# Python: lint and format.
+py=$(printf '%s\n' "$staged" | grep -E '\.py$' || true)
+if [ -n "$py" ]; then
+  uv run ruff check $py || { echo "pre-commit: fix the lint errors above (make lint)." >&2; exit 1; }
+  uv run ruff format --check $py || { echo "pre-commit: run make format." >&2; exit 1; }
+fi
+
+# Notebooks: outputs cleared.
+for f in $(printf '%s\n' "$staged" | grep -E '\.ipynb$' || true); do
+  if ! uv run python -c "import json,sys; nb=json.load(open(sys.argv[1], encoding='utf-8')); sys.exit(any(c.get('outputs') for c in nb['cells']))" "$f"; then
+    echo "pre-commit: clear the outputs of $f before committing." >&2
+    exit 1
+  fi
+done
+
+exit 0
