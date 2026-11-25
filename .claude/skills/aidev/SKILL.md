@@ -23,21 +23,32 @@ column you have not used yet.
 | `pr_comments` | 676k | `id`, `pr_id`, `user`, `user_type`, `created_at`, `body` |
 | `pr_commits` | 1.72M | `sha`, `pr_id`, `author`, `committer`, `message` |
 | `pr_commit_details` | 12.1M | `sha`, `pr_id`, `filename`, `status`, `additions`, `deletions`, `changes`, `patch` (one row per file per commit) |
-| `pr_timeline` | 6.52M | `pr_id`, `event`, `commit_id`, `created_at`, `actor`, `label`, `message` |
-| `issue`, `related_issue` | 72.7k, 100k | linked issues and which PR links to which |
-| `repository`, `user` | 25.4k, … | language, stars, forks; followers, account age |
+| `pr_timeline` | 6.52M (pulled: 8 event types) | `pr_id`, `event`, `commit_id`, `created_at`, `actor`, `message` |
+| `issue`, `related_issue` | 72.7k, 100k | linked issues and which PR links to which (rework uses the linked issue) |
+| `repository` | 25.4k | language, stars, forks |
+| `all_user` | — | followers, account age (author features) |
+| `pr_task_type` | 32.7k | task type (RQ7); see gotcha 10 |
+
+`dataset/` pulls these tables to `data/raw/`; `pr_commit_details` is planned but not pulled yet (columns to
+be decided). `pr_timeline` is pulled with the events `committed`, `reviewed`, `merged`, `closed`,
+`head_ref_force_pushed`, `ready_for_review`, `convert_to_draft` and `auto_merge_enabled`.
 
 ## Gotchas
-1. **Commits have no timestamps.** Order commits within a PR by their sequence, and place reviews among
-   them with the `commit_id` on review comments (the head commit at comment time).
+1. **`pr_commits` has no timestamps.** Order commits within a PR with the `pr_timeline` `committed`
+   events. Before relying on them, check them on a sample against the `commit_id` on review comments (the
+   head commit at comment time). Reviews do have timestamps: `pr_reviews.submitted_at`; only commits do not.
 2. **Cutoff.** v5 re-fetched comments, reviews, commits and timelines as a later snapshot. Keep only
    records with `created_at` on or before 2026-03-31.
 3. **Missing patches.** `patch` is empty for very large files and where licensing forbids it. Handle
    nulls explicitly and count what is dropped.
 4. **Agent PRs only.** Human-written PRs and human commits outside agent PRs are not in the data.
 5. **Bot authors.** Copilot, Devin and Jules PRs are authored by bot accounts. `user_type` alone does
-   not separate humans, AI reviewers, other bots and agents: use the groups in `core/accounts.py`.
-6. **Open question:** whether `devin-ai-integration[bot]` comments are real reviews.
-7. **Force-pushed PRs** (about 3%) break commit order and are excluded.
+   not separate humans, AI reviewers, other bots and agents: use the curated list in `core/accounts.py`.
+6. **Devin bot.** Whether `devin-ai-integration[bot]` comments are real reviews or the agent replying is
+   settled by reading about 30 of its comments; record the decision in `core/accounts.py`.
+7. **Force-pushed PRs** (about 3%) break commit order and are excluded. Detect them with the
+   `head_ref_force_pushed` timeline event.
 8. **No issue labels** in `issue`; bug labels need the GitHub API (mining only).
-9. `pr_task_type` is not in v5; it comes from the frozen `hao-li/AIDev-7.6M` copy.
+9. **Timeline columns.** The pulled `pr_timeline` keeps `pr_id`, `event`, `commit_id`, `created_at`,
+   `actor`, `message` only.
+10. `pr_task_type` is not in v5; it comes from the frozen `hao-li/AIDev-7.6M` copy.

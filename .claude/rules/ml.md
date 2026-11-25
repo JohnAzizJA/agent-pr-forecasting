@@ -4,15 +4,19 @@ These protect the results. Breaking one makes the numbers worthless, however goo
 
 ## Leakage
 - Each model has one prediction moment (see the `models` skill). Features use only data that existed
-  before it: PR-level models use the PR as it was when opened; AI-comment actionability uses what existed
+  before it: PR-level models use the PR as it was when opened; hot-spots use the head commit at the first
+  human review; escape risk uses events before merge; AI-comment actionability uses what existed
   when the comment was posted.
 - Anything after the prediction moment (later reviews, commits, merge, closing) is used only to build labels.
 - History features use only earlier PRs in the same repository (`created_at` strictly before the PR's own).
 - Every feature module has a test proving it ignores later data (see `rules/test.md`).
 
 ## Splits
-- Splits are defined only in `core/splits.py`: a time split (train on older PRs, test on newer), a
-  held-out-repository split, and a held-out-agent split. Every model uses the same ones.
+- Splits are defined only in `core/splits.py`. Every model uses the same ones:
+  - **Time split:** train on older PRs, validate and test on newer ones, at fixed cutoff dates stored in
+    `core.config`, set at roughly the 70/15/15% points of `created_at`.
+  - **Held-out repositories:** 20% of repositories, grouped so a repository never appears on both sides.
+  - **Held-out agent:** each agent held out in turn.
 - Never split randomly across one repository's timeline.
 - The test split is touched only in `evaluate.py`. Tune and calibrate on validation only.
 
