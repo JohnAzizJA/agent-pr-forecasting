@@ -7,8 +7,7 @@ review is needed while a PR is open, and learn from the outcomes afterwards.
 The product forecasts, prioritizes and explains. It never approves, blocks or merges PRs, never writes
 review comments on code, and never writes or fixes code.
 
-Data: the AIDev dataset v5 (Hugging Face `hao-li/AIDev-7.6M` at a pinned commit, identical to
-`hao-li/AIDev` at tag `v5`), AIDev-pop subset: 361k agent PRs from
+Data: the AIDev dataset v5 (Hugging Face `hao-li/AIDev`, pinned to commit `c63c8a5`), AIDev-pop subset: 361k agent PRs from
 25.4k repositories with 100+ stars, data up to 2026-03-31, plus git history mined from a sample of
 those repositories.
 

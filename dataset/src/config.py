@@ -8,11 +8,8 @@ disagree with itself.
 import os
 from pathlib import Path
 
-# hao-li/AIDev-7.6M, pinned 2026-10. v5 is a SEPARATE HuggingFace repo, not a
-# tag of hao-li/AIDev. Never un-pin: on 2026-10-19 upstream main moved
-# 87c6c3b3 -> 64b8ffa6 and deleted pr_task_type.parquet within one afternoon.
-REVISION = "87c6c3b38ecaf4d689ac9d88c1905af44480aae7"
-DATASET = "hao-li/AIDev-7.6M"
+DATASET = "hao-li/AIDev"
+REVISION = "c63c8a57a2de34fc03fa83722412824af4d8753b"
 BASE = f"hf://datasets/{DATASET}@{REVISION}/"
 
 # The dataset stops here, so nothing after it is observable. Any label with an

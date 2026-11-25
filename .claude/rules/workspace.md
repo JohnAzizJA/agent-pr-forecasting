@@ -40,9 +40,8 @@ Every model writes the same files, at paths from `core.config`:
 ## Configuration and data
 - Settings come from `.env` through `core.config`. `.env.example` lists every variable; add a new variable
   there in the same change. Never read `os.environ` outside `core.config`.
-- AIDev comes from one source for everyone: `hao-li/AIDev-7.6M` at the commit pinned in `AIDEV_REVISION`
-  (a frozen copy, byte-identical to `hao-li/AIDev` at tag `v5`). Never switch repo or revision in one place
-  only. Model code reads AIDev through `core/`.
+- AIDev comes from one source for everyone: `hao-li/AIDev` (v5) at the commit pinned in `AIDEV_REVISION`.
+  Never switch the repo or the revision in one place only. Model code reads AIDev through `core/`.
 - Local data lives under `data/`: `data/raw/` (downloaded tables), `data/mined/` (mining output),
   `data/interim/` (anything else). It is gitignored.
 - One random seed, `core.config.SEED`, used everywhere.

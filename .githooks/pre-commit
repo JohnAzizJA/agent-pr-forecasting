@@ -37,9 +37,9 @@ done < "$list"
 
 # Python: lint and format the staged .py files.
 if grep -qE '\.py$' "$list"; then
-  grep -E '\.py$' "$list" | tr '\n' '\0' | xargs -0 uv run ruff check \
+  grep -E '\.py$' "$list" | tr '\n' '\0' | xargs -0 uv run ruff check --force-exclude \
     || { echo "pre-commit: fix the lint errors above (make lint)." >&2; exit 1; }
-  grep -E '\.py$' "$list" | tr '\n' '\0' | xargs -0 uv run ruff format --check \
+  grep -E '\.py$' "$list" | tr '\n' '\0' | xargs -0 uv run ruff format --check --force-exclude \
     || { echo "pre-commit: run make format." >&2; exit 1; }
 fi
 
