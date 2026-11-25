@@ -6,6 +6,11 @@ required-version = ">=0.11"
 
 [tool.uv.workspace]
 members = ["core", "models/*"]
+# models/common and models/rework_risk are standalone uv projects with their own
+# pyproject, uv.lock and .venv (see models/README.md). A workspace member cannot
+# have its own lock, and a member may not reference a path source, so including
+# them here fails with "included as a workspace member, but references a path".
+exclude = ["models/common", "models/rework_risk"]
 
 [dependency-groups]
 dev = [
