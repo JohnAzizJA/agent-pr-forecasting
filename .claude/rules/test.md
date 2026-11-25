@@ -11,7 +11,8 @@
 - **Splits:** no repository appears in both train and test of the held-out-repo split; the time split is
   strictly ordered; every model gets the same split for the same input.
 - **Account groups:** known humans, AI reviewers, bots and agents are classified correctly.
-- **Interfaces:** `predict()` returns a `Prediction` with a score and its drivers.
+- **Interfaces:** `predict()` returns a `Prediction` whose `items` are `ScoredItem`s, each with an id, a
+  score and its drivers (one item for PR-level models); `rules_for(repo)` returns the repository's rules.
 
 ## What not to test here
 - Model quality. That is the job of `evaluate.py`, on real data and the real splits.

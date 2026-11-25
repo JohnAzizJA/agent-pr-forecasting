@@ -5,7 +5,10 @@ Setup, layout and tools are in `rules/workspace.md`. This file is about the code
 ## Structure
 - Shared logic lives in `core/`. If two models need the same code, move it to `core/` in its own story;
   never copy it between models, and never import one model from another.
-- `predict(pr) -> core.prediction.Prediction` has the same signature in every model.
+- `predict(pr) -> core.prediction.Prediction` has the same signature in every model, where
+  `Prediction(items: list[ScoredItem])` and `ScoredItem(id, score, drivers)`. PR-level models return one
+  item; hot-spots and AI-comment actionability return many. Rules files expose `rules_for(repo)` instead,
+  in `models/rules/src/rules/predict.py`, so every model keeps the same scaffold.
 - Logic lives in `src/`. Nothing a pipeline depends on lives in a notebook.
 - Each pipeline step reads its inputs from files and writes its outputs to files, so it can be re-run alone.
 

@@ -39,15 +39,18 @@ Re-running is cheap — files already present are skipped.
 | `pr_review_comments` | 291,248 | hot-spots, actionability, rules files |
 | `pr_comments` | 676,098 | rules files |
 | `pr_commits` | 1,718,829 | hot-spots, actionability |
-| `related_issue` | 100,050 | delegation risk, ambiguity |
-| `issue` | 72,664 | delegation risk, ambiguity |
+| `related_issue` | 100,050 | rework risk (linked issue), delegation risk, ambiguity |
+| `issue` | 72,664 | rework risk (linked issue), delegation risk, ambiguity |
 | `all_user` | — | author features |
 | `pr_task_type` | 32,702 | RQ7 — **not in v5; from the frozen `hao-li/AIDev-7.6M` copy** |
 
 Plus `dataset_revision.txt`, which records the exact commit the data came from.
+This list matches the tables in `.claude/skills/aidev/SKILL.md`; change both together.
 
-**`pr_commit_details` is deliberately not pulled.** 12,116,310 rows carrying
-`patch` — gigabytes. Nothing planned needs it.
+**`pr_commit_details` is planned, not pulled yet.** 12,116,310 rows, one per
+file per commit, carrying `patch` — gigabytes. Hot-spots (files and hunks at the
+reviewed commit) and AI-comment actionability (did a later commit change the
+commented lines) need it. Which columns and rows to pull is still to be decided.
 
 **`pr_timeline` is filtered, not whole.** 6,515,552 rows reduced to eight event
 types. `committed` is the one that matters most: it carries the commit timing

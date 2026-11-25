@@ -20,6 +20,7 @@ review comments on code, and never writes or fixes code.
 | During the PR | Hot-spots, rework risk, AI debt, AI-comment actionability, escape risk at merge | Auto-merge policy |
 | After merge | | Rule tracking, scorecards, repository debt map, known agent mistakes |
 | Across all | Companion (small self-hosted LLM), web app with the world view | Agent conflict management |
+| Research questions | | RQ1, RQ2, RQ6 (main); RQ3, RQ5, RQ7 (supporting); RQ4 (stretch) |
 
 ## Repository
 
