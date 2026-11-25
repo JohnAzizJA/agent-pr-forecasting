@@ -10,7 +10,7 @@ touching the thing that fetches the data.
 ## Run it
 
 ```powershell
-cd D:\GP\agent-pr-forecasting\dataset
+cd dataset    # from the repository root
 uv sync
 uv run src/pull.py
 uv run src/pull.py --verify
@@ -68,10 +68,10 @@ whole table was deleted within one afternoon.
 tag is byte-identical. It is used for one table only, `pr_task_type`, which v5
 does not have (`TASK_TYPE_BASE` in `src/config.py`).
 
-`src/config.py` is the **only** place the revision is declared. Models never
-hardcode it — they read `data/raw/dataset_revision.txt`, written next to the
-data it describes. A pin that lives in two places eventually disagrees with
-itself.
+`src/config.py` is the source of the pin. `.env.example` (`AIDEV_REVISION`) and
+`mining/src/select_targets.py` must match it: change all three together. Models
+never hardcode it — they read `data/raw/dataset_revision.txt`, written next to
+the data it describes.
 
 Before pulling, `check_mining_pin()` compares against
 `../mining/data/dataset_revision.txt` and stops if they differ. The mined git
