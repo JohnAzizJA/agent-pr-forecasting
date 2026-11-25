@@ -1,0 +1,59 @@
+#!/bin/sh
+# Team pre-commit hook. Enable once per clone:  git config core.hooksPath .githooks
+# Skipping it with --no-verify is for emergencies only.
+
+branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+if [ "$branch" = "main" ]; then
+  echo "pre-commit: no direct commits to main. Commit on a story branch and open a PR." >&2
+  exit 1
+fi
+
+list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+git diff --cached --name-only --diff-filter=ACMR > "$list"
+[ -s "$list" ] || exit 0
+
+max=2097152  # 2 MB
+fail=0
+
+# Data, outputs, model files, logs, secrets and large files never go into git. Paths may contain spaces.
+while IFS= read -r f; do
+  case "$f" in
+    .env.example|*/.env.example|data/.gitkeep) ;;
+    *.parquet|*.duckdb|*.db|*.pkl|*.joblib|*.log|.env|.env.*|*/.env|*/.env.*)
+      echo "pre-commit: $f is data, a model file, a log or a secret; it is not committed." >&2
+      fail=1; continue ;;
+    data/*|outputs/*|*/outputs/*|mlruns/*|mining/data/*|mining/logs/*)
+      echo "pre-commit: $f is in a data, output or log folder; it is not committed." >&2
+      fail=1; continue ;;
+  esac
+  case "$f" in
+    uv.lock|*/uv.lock|*/package-lock.json|*/pnpm-lock.yaml) continue ;;
+  esac
+  size=$(wc -c < "$f" | tr -d ' ')
+  if [ "$size" -gt "$max" ]; then
+    echo "pre-commit: $f is over 2 MB. Large files belong in data/ or outputs/." >&2
+    fail=1
+  fi
+done < "$list"
+[ "$fail" -eq 0 ] || exit 1
+
+# Python: lint and format the staged .py files.
+if grep -qE '\.py$' "$list"; then
+  grep -E '\.py$' "$list" | tr '\n' '\0' | xargs -0 uv run ruff check --force-exclude \
+    || { echo "pre-commit: fix the lint errors above (make lint)." >&2; exit 1; }
+  grep -E '\.py$' "$list" | tr '\n' '\0' | xargs -0 uv run ruff format --check --force-exclude \
+    || { echo "pre-commit: run make format." >&2; exit 1; }
+fi
+
+# Notebooks: outputs cleared.
+while IFS= read -r f; do
+  case "$f" in *.ipynb) ;; *) continue ;; esac
+  if ! uv run python -c "import json,sys; nb=json.load(open(sys.argv[1], encoding='utf-8')); sys.exit(any(c.get('outputs') for c in nb['cells']))" "$f"; then
+    echo "pre-commit: clear the outputs of $f before committing." >&2
+    fail=1
+  fi
+done < "$list"
+[ "$fail" -eq 0 ] || exit 1
+
+exit 0

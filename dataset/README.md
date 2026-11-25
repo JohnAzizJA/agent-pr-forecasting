@@ -1,6 +1,6 @@
 # dataset/
 
-Pulls the pinned AIDev-7.6M tables from HuggingFace to local parquet. **One
+Pulls the pinned AIDev v5 tables from HuggingFace to local parquet. **One
 pull serves every model.** Nothing else in the project downloads this data.
 
 Standalone uv project with a single dependency, so the pull can be re-run on a
@@ -10,7 +10,7 @@ touching the thing that fetches the data.
 ## Run it
 
 ```powershell
-cd D:\GP\agent-pr-forecasting\dataset
+cd dataset    # from the repository root
 uv sync
 uv run src/pull.py
 uv run src/pull.py --verify
@@ -42,7 +42,7 @@ Re-running is cheap — files already present are skipped.
 | `related_issue` | 100,050 | delegation risk, ambiguity |
 | `issue` | 72,664 | delegation risk, ambiguity |
 | `all_user` | — | author features |
-| `pr_task_type` | 32,702 | RQ7 — **deleted upstream after our pin** |
+| `pr_task_type` | 32,702 | RQ7 — **not in v5; from the frozen `hao-li/AIDev-7.6M` copy** |
 
 Plus `dataset_revision.txt`, which records the exact commit the data came from.
 
@@ -57,17 +57,21 @@ code followed a review.
 ## The pin
 
 ```
-hao-li/AIDev-7.6M @ 87c6c3b38ecaf4d689ac9d88c1905af44480aae7
+hao-li/AIDev @ b8dc67df93e7c11f6f20c84129db7232eb1ec253
 ```
 
-**Never un-pin it.** v5 is a separate HuggingFace repo, not a tag of
-`hao-li/AIDev`. Upstream is marked WIP: on 2026-10-19 `main` moved and a whole
-table was deleted within one afternoon.
+**Never un-pin it.** v5 is the `v5` tag of `hao-li/AIDev`; the pin is the commit
+that tag points to. Upstream `main` moves with new releases, and on 2026-10-19 a
+whole table was deleted within one afternoon.
 
-`src/config.py` is the **only** place the revision is declared. Models never
-hardcode it — they read `data/raw/dataset_revision.txt`, written next to the
-data it describes. A pin that lives in two places eventually disagrees with
-itself.
+`hao-li/AIDev-7.6M` is a frozen copy of v5: every table it shares with the `v5`
+tag is byte-identical. It is used for one table only, `pr_task_type`, which v5
+does not have (`TASK_TYPE_BASE` in `src/config.py`).
+
+`src/config.py` is the source of the pin. `.env.example` (`AIDEV_REVISION`) and
+`mining/src/select_targets.py` must match it: change all three together. Models
+never hardcode it — they read `data/raw/dataset_revision.txt`, written next to
+the data it describes.
 
 Before pulling, `check_mining_pin()` compares against
 `../mining/data/dataset_revision.txt` and stops if they differ. The mined git

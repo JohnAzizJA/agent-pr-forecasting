@@ -1,4 +1,4 @@
-"""Step 0: pick what to mine, straight from AIDev-7.6M on Hugging Face (no full download).
+"""Step 0: pick what to mine, straight from AIDev v5 (hao-li/AIDev) on Hugging Face (no full download).
 
 Writes:
   data/mining_targets.parquet  one row per merged agent PR: pr_id, number, repo_id, full_name, agent, merged_at, merge_sha
@@ -25,7 +25,7 @@ from pathlib import Path
 # them from inside src/ would silently create a second, empty src/data/ tree.
 os.chdir(Path(__file__).resolve().parents[1])
 
-REVISION = "87c6c3b38ecaf4d689ac9d88c1905af44480aae7"  # hao-li/AIDev-7.6M, pinned 2026-10 (main moved later)
+REVISION = "b8dc67df93e7c11f6f20c84129db7232eb1ec253"  # hao-li/AIDev, the v5 tag (main moves with new releases)
 NON_CODE_LANGS = ("Markdown", "MDX", "TeX", "reStructuredText", "AsciiDoc", "Text", "Roff", "Jupyter Notebook", "HTML", "CSS")
 DOCS_NAME = r"(^|/|-|_)(docs?|documentation|website|blog|handbook|awesome[\w-]*|[\w-]*\.github\.io)($|-|_)"
 
@@ -37,11 +37,11 @@ ap.add_argument("--merged-before", default="2026-04-01", help="needs enough hist
 ap.add_argument("--seed", type=float, default=0.42)
 ap.add_argument("--revision", default=REVISION, help="dataset commit to read")
 args = ap.parse_args()
-BASE = f"hf://datasets/hao-li/AIDev-7.6M@{args.revision}/"
+BASE = f"hf://datasets/hao-li/AIDev@{args.revision}/"
 
 os.makedirs("data", exist_ok=True)
 with open("data/dataset_revision.txt", "w") as f:
-    f.write(f"hao-li/AIDev-7.6M@{args.revision}\n")
+    f.write(f"hao-li/AIDev@{args.revision}\n")
 con = duckdb.connect()
 con.execute(f"SELECT setseed({args.seed})")
 
@@ -104,7 +104,7 @@ COPY (SELECT c.pr_id, c.sha, split_part(c.message, chr(10), 1) AS subject
       JOIN targets t ON t.pr_id = c.pr_id JOIN 'data/pilot_repos.csv' p ON p.repo_id = t.repo_id)
 TO 'data/pr_commits.parquet' (FORMAT parquet)
 """)
-print(f"dataset: hao-li/AIDev-7.6M@{args.revision}")
+print(f"dataset: hao-li/AIDev@{args.revision}")
 print(con.sql("SELECT COUNT(*) AS merged_agent_prs, COUNT(merge_sha) AS with_merge_sha FROM targets"))
 print(con.sql("SELECT COALESCE(excluded, '(eligible)') AS repos, COUNT(*) AS n FROM repos GROUP BY 1 ORDER BY 2 DESC"))
 print(con.sql("""SELECT main_agent, COUNT(*) AS repos, SUM(merged_agent_prs) AS merged_prs
