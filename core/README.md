@@ -1,7 +1,8 @@
 # core
 
 Shared code for every model: AIDev access (`aidev`), settings (`config`), account groups (`accounts`),
-the base table (`base_table`), the prediction contract (`prediction`), metrics and experiment tracking.
+the base table (`base_table`), repository history features (`history`), the prediction contract
+(`prediction`), metrics and experiment tracking.
 Models import from here and never from each other.
 
 ## Base table
@@ -80,3 +81,48 @@ remain).
 
 `merged_at` and `closed_at` are as of the v5 snapshot: 1,793 PRs were merged and 3,135 closed after the
 cutoff, although every PR was created before it.
+
+## History features
+
+What earlier agent PRs of the same repository did to the files a PR touches, from AIDev only (no mining).
+A model calls it from its features step:
+
+```python
+from core import aidev, history
+
+con = aidev.connect(tables=history.TABLES)
+# The model creates three inputs in `con`:
+#   prs(pr_id, as_of)         its PRs and prediction moment (as_of NULL = the PR's created_at)
+#   files(pr_id, filename)    the files of each PR it scores (at PR open: the first commit's files)
+#   rework(pr_id, reworked)   optional: the rework label, for the earlier rework rate
+coverage = history.build(con, "prs", "files", "rework")
+```
+
+It creates two tables:
+
+| table | one row per | columns |
+|---|---|---|
+| `file_history` | PR and file | `earlier_changes` (earlier PRs that changed the file), `earlier_human_comments` (human inline review comments on it in earlier PRs) |
+| `pr_history` | PR | `earlier_prs`, `files`, `files_with_earlier_changes`, `earlier_changes_total`, `earlier_changes_max`, `earlier_human_comments_total`, `earlier_rework_prs`, `earlier_rework_rate` |
+
+**Only the past counts.** An earlier PR is one of the same repository created strictly before the PR's
+own `created_at` and before `as_of`. Comments count only if posted before `as_of`, and a rework outcome
+only if the earlier PR was closed before `as_of`. Humans are `core.accounts` humans.
+`tests/test_core_history.py` proves that later PRs, comments and closings change nothing.
+
+**No history is explicit.** Counts are 0, and `earlier_rework_rate` is NULL when no earlier PR has a
+known outcome (always NULL without rework labels; `earlier_rework_prs` is its sample size).
+`build()` returns a `Coverage` with how many PRs and files had no history; report it.
+
+**Limits.** Commits have no dates, so an earlier PR's files include commits it received after `as_of`.
+Files are matched by path, so a renamed file starts with no history. Force-pushed PRs count as earlier
+PRs: they still happened.
+
+**Inputs are checked.** `prs` must list each PR once, with `as_of` (naive UTC, like AIDev's times) not
+before its `created_at`, or `build()` raises `HistoryError`. PRs missing from AIDev and files of PRs not in
+`prs` or with no name are dropped and counted in `Coverage`.
+
+**Scale (untested on the full data).** Each count joins a PR with the earlier PRs of its repository, so a
+file every PR touches (a lockfile, a changelog) in a repository with thousands of agent PRs means millions
+of pairs. DuckDB streams them into the counts, and only `pr_id` and `filename` are read from
+`pr_commit_details`; if it gets slow on the full data, rank PRs per file by `created_at` instead.
