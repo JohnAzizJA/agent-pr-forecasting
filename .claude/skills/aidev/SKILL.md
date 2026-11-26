@@ -49,10 +49,17 @@ covers only a small, outdated share of PRs; take task kind from the PR title and
 3. **Missing patches.** `patch` is empty for very large files and where licensing forbids it. Handle
    nulls explicitly and count what is dropped.
 4. **Agent PRs only.** Human-written PRs and human commits outside agent PRs are not in the data.
-5. **Bot authors.** Copilot, Devin and Jules PRs are authored by bot accounts. `user_type` alone does
-   not separate humans, AI reviewers, other bots and agents: use the curated list in `core/accounts.py`.
-6. **Devin bot.** Whether `devin-ai-integration[bot]` comments are real reviews or the agent replying is
-   settled by reading about 30 of its comments; record the decision in `core/accounts.py`.
+5. **Account groups.** Copilot, Devin and Jules PRs are authored by bot accounts, and `user_type` alone
+   does not separate humans, AI reviewers, other bots and agents. Always group accounts with
+   `core.accounts` (`account_group()` in Python, or `register(con)` and the `account_group(account,
+   pr_author, pr_agent, reviewing)` macro in SQL); never filter on `user_type` or `[bot]` yourself.
+6. **Dual-role accounts.** `Copilot`, `cursor[bot]`, `claude[bot]` and `devin-ai-integration[bot]` are
+   the coding agent when replying in their own PR and an AI reviewer otherwise, so the group needs the
+   PR author (`pull_request.user`), the PR agent (`pull_request.agent`) and whether the row is a review.
+   Most Cursor and all Codex PRs are opened by people, not by the agent's account. Pass `reviewing` true for
+   `pr_reviews` rows and top-level inline comments (`in_reply_to_id IS NULL`), false for `pr_comments`
+   and inline replies. Inline comments reach their PR through
+   `pr_review_comments.pull_request_review_id = pr_reviews.id`. Decision and counts: `core/accounts.py`.
 7. **Force-pushed PRs** (about 3%) break commit order and are excluded. Detect them with the
    `head_ref_force_pushed` timeline event.
 8. **No issue labels** in `issue`; bug labels need the GitHub API (mining only).
