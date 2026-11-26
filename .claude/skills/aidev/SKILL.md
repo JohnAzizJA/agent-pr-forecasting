@@ -100,8 +100,7 @@ covers only a small, outdated share of PRs; take task kind from the PR title and
    and 25.1% start as drafts. PR-level features use the prediction moment, not `created_at`: the
    `ready_for_review` time for drafts; just before the `time_before` of the first commit with changed
    lines when code arrives after open; otherwise PR open. PRs with no upper bound or no code in
-   `pr_commit_details` are excluded and counted. Decided 2026-11-26; written into PRF-15 and the
-   PR-level stories that use it.
+   `pr_commit_details` are excluded and counted. Definition: the `models` skill.
 17. **Title and body are as of the v5 snapshot, not as of open.** 97,287 base-table PRs were renamed after
    open (83,386 of 93,106 Copilot PRs), and the `renamed` event's `message` is null, so the old title is
    lost. Count renamed PRs and report text features with and without title and body.
