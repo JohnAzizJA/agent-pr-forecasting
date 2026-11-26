@@ -76,6 +76,12 @@ class InterimPaths:
 
     base_table: Path
     base_table_steps: Path
+    commits: Path
+    commits_steps: Path
+    commits_check: Path
+    commit_details: Path
+    commit_details_steps: Path
+    duckdb_temp: Path
     splits_summary: Path
 
 
@@ -137,6 +143,12 @@ def interim_paths(data_dir: Path) -> InterimPaths:
     return InterimPaths(
         base_table=interim / "base_prs.parquet",
         base_table_steps=interim / "base_prs_steps.json",
+        commits=interim / "commits.parquet",
+        commits_steps=interim / "commits_steps.json",
+        commits_check=interim / "commits_check.json",
+        commit_details=interim / "pr_commit_details.parquet",
+        commit_details_steps=interim / "pr_commit_details_steps.json",
+        duckdb_temp=interim / ".duckdb_tmp",
         splits_summary=interim / "splits_summary.json",
     )
 
