@@ -10,7 +10,7 @@ from core import config
 @pytest.fixture(autouse=True)
 def no_settings_in_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Tests read only the .env files they write, never the developer's environment."""
-    for name in config.REQUIRED_VARIABLES:
+    for name in (*config.REQUIRED_VARIABLES, "MLFLOW_TRACKING_URI"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -74,3 +74,22 @@ def test_model_paths_are_under_the_model_outputs() -> None:
     paths = config.model_paths("rework")
     assert paths.outputs == config.REPO_ROOT / "models" / "rework" / "outputs"
     assert paths.metrics == paths.outputs / "eval" / "metrics.json"
+
+
+def test_mlflow_store_defaults_to_sqlite_in_local_mlruns(tmp_path: Path) -> None:
+    store = config.mlflow_store(write_env(tmp_path))
+    folder = config.REPO_ROOT / "mlruns"
+    assert store.folder == folder
+    assert store.tracking_uri == f"sqlite:///{(folder / 'mlflow.db').as_posix()}"
+    assert store.artifact_root == (folder / "artifacts").as_uri()
+
+
+def test_mlflow_store_keeps_a_server_uri(tmp_path: Path) -> None:
+    store = config.mlflow_store(write_env(tmp_path, MLFLOW_TRACKING_URI="http://localhost:5000"))
+    assert store == config.MlflowStore("http://localhost:5000", folder=None, artifact_root=None)
+
+
+def test_mlflow_file_uri_fails_clearly(tmp_path: Path) -> None:
+    env_file = write_env(tmp_path, MLFLOW_TRACKING_URI=(tmp_path / "mlruns").as_uri())
+    with pytest.raises(config.ConfigError, match="plain path"):
+        config.mlflow_store(env_file)

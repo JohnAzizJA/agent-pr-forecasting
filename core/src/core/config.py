@@ -23,6 +23,11 @@ AIDEV_CUTOFF = date(2026, 3, 31)
 
 REQUIRED_VARIABLES = ("AIDEV_BASE", "AIDEV_REVISION", "DATA_DIR")
 
+DEFAULT_MLFLOW_TRACKING_URI = "./mlruns"
+"""Local MLflow folder (gitignored), used when MLFLOW_TRACKING_URI is not set."""
+MLFLOW_DATABASE = "mlflow.db"
+"""The SQLite file inside a local MLflow folder; MLflow no longer accepts plain folder stores."""
+
 
 class ConfigError(RuntimeError):
     """A setting is missing or wrong."""
@@ -49,12 +54,20 @@ class ModelPaths:
     report: Path
 
 
+@dataclass(frozen=True)
+class MlflowStore:
+    """Where MLflow keeps runs. `folder` and `artifact_root` are set only for a local store."""
+
+    tracking_uri: str
+    folder: Path | None
+    artifact_root: str | None
+
+
 def load_settings(env_file: Path = ENV_FILE) -> Settings:
     """Read and check the required variables from the environment and `env_file`."""
-    from_file = dotenv_values(env_file) if env_file.is_file() else {}
     values = {}
     for name in REQUIRED_VARIABLES:
-        value = os.environ.get(name) or from_file.get(name)
+        value = _lookup(name, env_file)
         if not value:
             raise ConfigError(
                 f"{name} is not set. Add it to {env_file.name} (.env.example lists every variable)."
@@ -91,6 +104,32 @@ def model_paths(model: str) -> ModelPaths:
         metrics=outputs / "eval" / "metrics.json",
         report=outputs / "eval" / "report.md",
     )
+
+
+def mlflow_store(env_file: Path = ENV_FILE) -> MlflowStore:
+    """Where MLflow runs are kept: a server URI as given, or a local folder holding a SQLite store."""
+    value = (_lookup("MLFLOW_TRACKING_URI", env_file) or DEFAULT_MLFLOW_TRACKING_URI).strip()
+    if value.startswith("file:"):
+        raise ConfigError(
+            "MLFLOW_TRACKING_URI is a file: URI, which MLflow no longer accepts. Give the folder as a "
+            "plain path (e.g. ./mlruns) to get a local SQLite store, or a server URI."
+        )
+    if "://" in value:
+        return MlflowStore(tracking_uri=value, folder=None, artifact_root=None)
+    folder = _resolve(value)
+    return MlflowStore(
+        tracking_uri=f"sqlite:///{(folder / MLFLOW_DATABASE).as_posix()}",
+        folder=folder,
+        artifact_root=(folder / "artifacts").as_uri(),
+    )
+
+
+def _lookup(name: str, env_file: Path) -> str | None:
+    """A variable from the environment, or else from `env_file`."""
+    if os.environ.get(name):
+        return os.environ[name]
+    from_file = dotenv_values(env_file) if env_file.is_file() else {}
+    return from_file.get(name)
 
 
 def _resolve(path: str) -> Path:
