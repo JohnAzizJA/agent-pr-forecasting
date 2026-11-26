@@ -24,7 +24,7 @@ column you have not used yet.
 | `pr_review_comments` | 291k | `id`, `pull_request_review_id`, `user`, `user_type`, `path`, `diff_hunk`, `position`, `original_position`, `commit_id`, `original_commit_id`, `body`, `created_at`, `in_reply_to_id`, `pull_request_url` |
 | `pr_comments` | 676k | `id`, `pr_id`, `user`, `user_type`, `created_at`, `body` |
 | `pr_commits` | 1.72M | `sha`, `pr_id`, `author`, `committer`, `message` |
-| `pr_commit_details` | 12.1M | `sha`, `pr_id`, `filename`, `status`, `additions`, `deletions`, `changes`, `patch` (one row per file per commit) |
+| `pr_commit_details` | 12.1M | `sha`, `pr_id`, `filename`, `status`, `additions`, `deletions`, `changes`, `commit_stats_additions`, `commit_stats_deletions`, `patch` (one row per file per commit; `commit_stats_*` are the commit totals) |
 | `pr_timeline` | 6.52M | `pr_id`, `event`, `commit_id`, `created_at`, `actor`, `message` |
 | `issue`, `related_issue` | 72.7k, 100k | linked issues and which PR links to which (rework uses the linked issue) |
 | `repository` | 25.4k | language, stars, forks |
@@ -60,11 +60,25 @@ covers only a small, outdated share of PRs; take task kind from the PR title and
    `pr_reviews` rows and top-level inline comments (`in_reply_to_id IS NULL`), false for `pr_comments`
    and inline replies. Inline comments reach their PR through
    `pr_review_comments.pull_request_review_id = pr_reviews.id`. Decision and counts: `core/accounts.py`.
-7. **Force-pushed PRs** (about 3%) break commit order and are excluded. Detect them with the
-   `head_ref_force_pushed` timeline event.
+7. **Force-pushed PRs** break commit order and are excluded by default. Detect them with the
+   `head_ref_force_pushed` timeline event. In v5 they are 12.5% of PRs (45,247), not the 3% of earlier
+   releases, and 20% of Claude Code's, so excluding them shifts the agent mix. Read the event from the
+   uncut timeline: 1,267 PRs were force-pushed after the cutoff, and their commits (undated, later
+   snapshot) already show it. `core.base_table` flags them. The proposal's "about 3%" is out of date:
+   quote the v5 number in reports and the thesis.
 8. **No issue labels** in `issue`; bug labels need the GitHub API (mining only).
 9. **Timeline columns.** The `pr_timeline` view keeps `pr_id`, `event`, `commit_id`, `created_at`,
    `actor`, `message` only, for all event types.
 10. **Memory.** `core.aidev.connect()` sets no DuckDB memory limit, and the machines have about 8 GB of
    RAM. Query `pr_commit_details` (12.4 GB) only with a column list and a `pr_id` or `sha` filter, and
    select `patch` only when the task needs it.
+11. **Start from the base table.** `core.base_table` (`uv run python -m core.base_table`) saves one row per
+   PR with repository, agent, author, times, state, size and commit count; `register(con, path)` gives the
+   view `base_prs` without force-pushed PRs. Join detail tables to it instead of rebuilding the PR set.
+   Its size, commit count, state and close times are snapshot values: labels only, never PR-open features.
+12. **Size and commit limits.** `pull_request` has no size columns. `pr_commit_details` has details for at
+   most 30 commits per PR (6,101 PRs have more; 350k commits have no detail rows), a commit's file list
+   stops at 300 files, and per-file `additions`/`deletions` are null on 102,648 commits, while
+   `commit_stats_additions`/`commit_stats_deletions` are always set. `pr_commits` lists at most 250
+   commits per PR and has 2,155 duplicate (pr_id, sha) rows. About 129k commits are merge commits
+   ("Merge ..." messages) that can add base-branch lines to commit-level sums. Details in `core/README.md`.

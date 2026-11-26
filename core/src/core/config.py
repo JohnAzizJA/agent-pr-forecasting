@@ -55,6 +55,14 @@ class ModelPaths:
 
 
 @dataclass(frozen=True)
+class InterimPaths:
+    """Shared tables built from AIDev, under `DATA_DIR/interim/`."""
+
+    base_table: Path
+    base_table_steps: Path
+
+
+@dataclass(frozen=True)
 class MlflowStore:
     """Where MLflow keeps runs. `folder` and `artifact_root` are set only for a local store."""
 
@@ -103,6 +111,15 @@ def model_paths(model: str) -> ModelPaths:
         model=outputs / "model",
         metrics=outputs / "eval" / "metrics.json",
         report=outputs / "eval" / "report.md",
+    )
+
+
+def interim_paths(data_dir: Path) -> InterimPaths:
+    """Where the shared tables built from AIDev are saved, under `data_dir/interim/`."""
+    interim = data_dir / "interim"
+    return InterimPaths(
+        base_table=interim / "base_prs.parquet",
+        base_table_steps=interim / "base_prs_steps.json",
     )
 
 
