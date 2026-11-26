@@ -43,7 +43,7 @@ Model definitions: the `models` skill. How the parts connect: the `architecture`
 ## Where things live
 
 ```
-core/                 shared: AIDev access, account groups, commit ordering, hunks, history, splits, metrics
+core/                 shared: AIDev access, base table, account groups, commit ordering, hunks, history, splits, metrics
 models/<model>/       one folder per model, created with scripts/new_model.py (layout in rules/workspace.md)
 mining/               the validated MA-SZZ v4.5 mining kit (AI debt and escape risk labels)
 companion/            the explaining language model
