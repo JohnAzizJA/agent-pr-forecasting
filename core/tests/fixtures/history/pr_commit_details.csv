@@ -1,0 +1,9 @@
+sha,pr_id,filename,status,additions,deletions,changes,commit_stats_additions,commit_stats_deletions,patch
+s1,1,a.py,modified,1,0,1,2,0,
+s1,1,b.py,added,1,0,1,2,0,
+s1b,1,a.py,modified,1,0,1,1,0,
+s2,2,a.py,modified,1,0,1,1,0,
+s3,3,a.py,modified,1,0,1,2,0,
+s3,3,c.py,added,1,0,1,2,0,
+s4,4,a.py,modified,1,0,1,1,0,
+s5,5,a.py,modified,1,0,1,1,0,

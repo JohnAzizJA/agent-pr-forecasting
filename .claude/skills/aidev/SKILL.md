@@ -73,7 +73,8 @@ covers only a small, outdated share of PRs; take task kind from the PR title and
    `actor`, `message` only, for all event types.
 10. **Memory.** `core.aidev.connect()` sets no DuckDB memory limit, and the machines have about 8 GB of
    RAM. Query `pr_commit_details` (12.4 GB) only with a column list and a `pr_id` or `sha` filter, and
-   select `patch` only when the task needs it.
+   select `patch` only when the task needs it. For patches of reviewed PRs, read the cut instead
+   (`core.commit_details`, `data/interim/pr_commit_details.parquet`, 1.2 GB; see `dataset/README.md`).
 11. **Start from the base table.** `core.base_table` (`uv run python -m core.base_table`) saves one row per
    PR with repository, agent, author, times, state, size and commit count; `register(con, path)` gives the
    view `base_prs` without force-pushed PRs. Join detail tables to it instead of rebuilding the PR set.

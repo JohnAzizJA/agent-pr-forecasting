@@ -1,0 +1,6 @@
+id,number,repo_id,agent,user_id,user,title,body,state,created_at,closed_at,merged_at
+1,1,100,Copilot,1,copilot-swe-agent[bot],first PR of the repo,,closed,2026-01-01T00:00:00Z,2026-01-15T00:00:00Z,2026-01-15T00:00:00Z
+2,2,100,Codex,2,alice,second PR,,closed,2026-01-10T00:00:00Z,2026-01-18T00:00:00Z,
+3,3,100,Claude_Code,3,bob,third PR closed after PR 4 opened,,closed,2026-01-20T00:00:00Z,2026-02-05T00:00:00Z,2026-02-05T00:00:00Z
+4,4,100,Devin,4,devin-ai-integration[bot],fourth PR,,open,2026-02-01T00:00:00Z,,
+5,1,200,Copilot,1,copilot-swe-agent[bot],only PR of its repo,,open,2026-01-05T00:00:00Z,,

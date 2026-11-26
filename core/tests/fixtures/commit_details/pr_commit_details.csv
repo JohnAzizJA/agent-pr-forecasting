@@ -1,0 +1,13 @@
+sha,pr_id,filename,status,additions,deletions,changes,commit_stats_additions,commit_stats_deletions,patch
+c1,1,a.py,added,5,0,5,9,1,@@ -0 +1 @@ a
+c1,1,big.json,added,4,1,5,9,1,
+c2,1,a.py,modified,2,2,4,2,2,@@ -1 +1 @@ b
+c3,2,x.py,modified,1,1,2,1,1,@@ -1 +1 @@ c
+c3,2,logo.png,added,0,0,0,1,1,
+c10,2,,,,,,0,0,
+c4,3,y.py,modified,1,1,2,1,1,@@ -1 +1 @@ d
+c5,4,z.py,modified,1,1,2,1,1,@@ -1 +1 @@ e
+c6,5,w.py,modified,1,1,2,1,1,@@ -1 +1 @@ f
+c7,6,v.py,modified,1,1,2,1,1,@@ -1 +1 @@ g
+c8,7,u.py,modified,1,1,2,1,1,@@ -1 +1 @@ h
+c9,8,t.py,modified,,,0,3,0,@@ -1 +1 @@ i
