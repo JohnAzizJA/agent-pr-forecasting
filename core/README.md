@@ -2,9 +2,8 @@
 
 Shared code for every model: AIDev access (`aidev`), settings (`config`), account groups (`accounts`),
 the base table (`base_table`), repository history features (`history`), the prediction contract
-(`prediction`), metrics and experiment tracking.
+(`prediction`), commit order (`commits`), metrics and experiment tracking.
 Models import from here and never from each other.
-
 ## Base table
 
 One row per agent PR in AIDev-pop: the rows every model starts from. Each model joins the detail tables
@@ -81,6 +80,119 @@ remain).
 
 `merged_at` and `closed_at` are as of the v5 snapshot: 1,793 PRs were merged and 3,135 closed after the
 cutoff, although every PR was created before it.
+
+## Commit order
+
+Every commit of every base-table PR, in order, with time bounds, and a helper that says which commits
+came after a review or comment.
+
+```
+uv run python -m core.commits      # after core.base_table
+```
+
+It writes `DATA_DIR/interim/commits.parquet`, the step counts in `commits_steps.json` and the order
+check in `commits_check.json` (paths from `core.config.interim_paths`). `core.commits.register(con, path)`
+adds the view `commits` and the SQL macro `commit_state`.
+
+### Columns
+
+| column | meaning |
+|---|---|
+| `pr_id`, `sha` | one row per commit of the PR |
+| `position` | 1 for the first commit, in the order below |
+| `time_after` | time of the last dated timeline event before the commit (null if none) |
+| `time_before` | time of the next dated timeline event after it (null if none) |
+| `merge_from_main` | the first line of the message merges `main`, `master`, `develop`, `development`, `dev` or `trunk` into the branch (also via `origin/` or `upstream/`) |
+| `order_source` | `timeline` or `pr_commits` |
+
+### Where order and time come from
+
+**AIDev has no commit times.** `pr_commits` and `pr_commit_details` have no date column, and all 1.72M
+`committed` events in `pr_timeline` have an empty `created_at` (checked on the raw file; `reviewed`
+events are undated too). Every other timeline event is dated, and the timeline is in time order in
+99.96% of PRs (311,177 of 311,292), so a commit's time lies between the dated events around it:
+`time_after` and `time_before`. 576,767 of 1,421,378 commits have a `time_after` (most first commits come
+before any dated event), 1,376,840 have a `time_before`, and 554,009 have both; the window is a median of
+21 minutes wide (p75 5 hours, p90 60 hours). GitHub places a commit in the timeline by its commit date,
+not when it was pushed.
+
+The order is the row order of the `committed` events when they list every commit of the PR in
+`pr_commits`, otherwise the row order of `pr_commits`, with no time bounds. Where both list every commit,
+the two orders are identical in all 314,645 PRs.
+
+| step | PRs | dropped | reason |
+|---|---:|---:|---|
+| base-table PRs (force-pushed left out) | 316,049 | | `core.base_table` |
+| with commits | 315,012 | 1,037 | no commit in `pr_commits` or the timeline: order cannot be recovered |
+
+Order source: `timeline` 314,792 PRs, `pr_commits` 220. With `timeline`, a PR can have commits that
+`pr_commits` lacks (3,606 commits in 401 PRs, mostly past its 250-commit limit); they have no rows in
+`pr_commit_details` either. 115 PRs have a timeline out of time order, which gives 1,691 commits a
+`time_after` later than their `time_before`; the helper still calls them before or after.
+
+71,346 commits in 35,137 PRs are flagged `merge_from_main`. The rule reads only the message, since the
+PR's base branch is not in AIDev. It flags `Merge pull request #N from owner/main` (1,867 commits, usually
+a sync from upstream), and can misfire on "Merge dev to main" (the other direction) or "merge" used as a
+plain verb ("Merge duplicate main functions"); about 30 unusual flagged messages read by hand were nearly
+all real merges from main. Merges of other branches (`v3`, `next`, feature branches) and a bare "merge"
+are not flagged.
+
+### Commits after a review or comment
+
+`commit_states(con, pr_id, at=..., commit_id=...)` (and the macro `commit_state` for bulk SQL) marks each
+commit of the PR against an event:
+
+- with a `commit_id` found in the PR: **after** if its position is later than that commit's, otherwise
+  **before**; never ambiguous;
+- otherwise with the event's time `at`: **after** when `time_after >= at`, **before** when
+  `time_before <= at`, and **ambiguous** when the commit's window contains `at`.
+
+Ambiguous cases (all base-table PRs with commits):
+
+| event kind | events | events with an ambiguous commit | (event, commit) pairs | ambiguous pairs |
+|---|---:|---:|---:|---:|
+| review (`pr_reviews.submitted_at`) | 374,192 | 190,610 (50.9%) | 3,979,697 | 640,542 |
+| review comment (`created_at`) | 229,585 | 120,986 (52.7%) | 2,832,163 | 389,114 |
+| PR comment (`pr_comments.created_at`) | 509,384 | 1,665 (0.3%) | 4,465,731 | 24,814 |
+
+PR comments are themselves dated `commented` events in the timeline, so they split commits almost
+exactly. Reviews and review comments are not (`reviewed` events are undated), so about half of them have
+a commit that could be on either side. Labels can drop ambiguous pairs, or use the commit id: review
+comments carry `original_commit_id` (the head when the comment was written).
+
+### Order check against review comments
+
+For each review comment, the head implied by the order is the last commit **before** the comment's time;
+it should be the comment's `original_commit_id`.
+
+| set | PRs | comments | head = `original_commit_id` | head = `commit_id` |
+|---|---:|---:|---:|---:|
+| sample of 100 PRs (seeded) | 100 | 651 | 566 (86.9%) | 320 |
+| all | 40,316 | 229,585 | 179,821 (78.3%) | 102,737 |
+| top-level only (`in_reply_to_id` null) | 40,316 | 160,527 | 134,809 (84.0%) | 74,662 |
+
+`commit_id` is the comment's current position, moved to later commits, so `original_commit_id` is the
+one to compare. On top-level comments, leaving out the 22,647 whose own commit is ambiguous at the
+comment time, 134,809 of 137,880 agree (97.8%). The `original_commit_id` was placed after the comment in
+only 132 cases.
+
+**Why the rest disagree** (from about 20 cases read by hand, then counted over all 49,764 disagreements
+with one-off queries; these counts and the 97.8% are not produced by `core.commits`):
+
+1. **Replies keep their thread's commit** (20,389). A reply's `original_commit_id` is the commit the
+   thread started on, not the head when the reply was written; most are coding-agent replies (13,760),
+   usually after the agent pushed a fix. Not an order error: use top-level comments to check order.
+2. **The comment's commit is ambiguous at its time** (22,698, including the 132 placed after it). No dated event lies between the push and
+   the comment, so the implied head stops at an earlier commit. The helper returns ambiguous here; it is
+   not a wrong order.
+3. **No commit is placed before the comment** (3,604), for the same reason: all commits sit before the
+   first dated event that comes after the comment.
+4. **The reviewer commented on an older head** (2,701 top-level). A newer commit is placed before the
+   comment (median 11 minutes before), but the comment names the previous one. Most are AI reviewers
+   (1,440), which likely post minutes after fetching the head; people (987) likely reviewed a page opened
+   before the push. In the cases read, the order looked right and the comment was stale.
+5. **`original_commit_id` is not among the PR's commits** (372): the commit was rebased or squashed away
+   without a force-push event, or the PR is at the 250-commit limit of `pr_commits`.
 
 ## pr_commit_details cut
 

@@ -8,6 +8,17 @@ description: Definition of every model in the project (unit, prediction moment, 
 Splits, metrics and account groups come from `core/`. Each model has one **unit** (what gets a score),
 one **prediction moment** (the latest point its features may use) and one **label** (what it learns).
 
+**"PR open" for PR-level models** (rework, AI debt, and AI debt's side of escape risk) means the moment the
+PR first has code and is ready for review, not `created_at` (decided 2026-11-26):
+- PRs that started as drafts: the `ready_for_review` time.
+- PRs whose code arrives after open (28.9% of base-table PRs, nearly all Copilot "Initial plan" PRs): just
+  before the `time_before` of the first commit with changed lines, excluding that bounding event.
+- Otherwise: PR open (`created_at`).
+- PRs with no upper bound, or that never show code in `pr_commit_details`, are excluded and counted.
+
+This moves the moment for 111,074 of 316,049 base-table PRs (35.1%; 98.4% of Copilot's). Counts per agent:
+the `aidev` skill, gotcha 16. Wherever this file says "PR open", it means this moment.
+
 Every model exposes `predict(pr) -> Prediction(items: list[ScoredItem])`, where
 `ScoredItem(id, score, drivers)`, from `core.prediction`. `score` is a probability in [0, 1]; `drivers` is a
 tuple of `Driver(feature, contribution)`, the top `MAX_DRIVERS` SHAP contributions by absolute value, built
@@ -109,8 +120,18 @@ data before relying on them, and record the check in the model's README.
 - Start from the rows of `core.base_table` (force-pushed PRs left out by default). Its size, commit count,
   state and close times are snapshot values that include commits pushed after review: use them for
   labels and row choice only. PR-open size (inputs and the "PR size alone" baseline) must be built from
-  the PR's first commit(s), or it leaks the rework label. PR-open size is not in `core/` yet: rework and
-  AI debt both need it, so it gets its own `feature/core` story. Do not build a private copy in a model.
+  the commits present at the prediction moment, or it leaks the rework label. PR-open size is not in
+  `core/` yet: rework and AI debt both need it, and it comes from the shared PR features story (PRF-15).
+  Do not build a private copy in a model.
+- "What happened after a review or comment" comes only from `core.commits`. Prefer the commit id over
+  time: review comments carry `original_commit_id` (the head when written; `commit_id` moves later), and
+  with it the result is never ambiguous. By time, about half of reviews and review comments have a commit
+  that is `ambiguous` (no dated event between push and review); PR comments almost never do (0.3%).
+  Decide per label whether to drop ambiguous pairs and report how many. A reply's `original_commit_id`
+  is its thread's first commit, not the head when the reply was written. Order check: 97.8% agreement on
+  top-level review comments that are not ambiguous (`core/README.md`). `pr_reviews` rows have no commit
+  id; the undated `reviewed` timeline events carry the head sha but are not linked to them yet. Matching
+  the two would remove most review ambiguity: a `feature/core` story, not a private copy in a model.
 - Check label quality by hand on about 50 cases before training; record the agreement rate.
 - Report the label rate overall, per agent and per repository size; a model is only as good as its label.
 - Error analysis on about 30 cases after evaluation: what the model gets wrong and why.
