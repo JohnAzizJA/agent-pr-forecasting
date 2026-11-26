@@ -1,6 +1,0 @@
-pr_id,event,commit_id,created_at,actor,message
-1,committed,c1,,,first commit
-1,committed,c2,,,second commit
-4,head_ref_force_pushed,,2025-06-01T09:00:00Z,alice,
-2,head_ref_force_pushed,,2026-04-01T01:00:00Z,alice,
-7,head_ref_force_pushed,,2026-04-03T09:00:00Z,bob,

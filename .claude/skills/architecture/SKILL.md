@@ -13,7 +13,7 @@ updates, and serves the web app and the companion.
 ```
 AIDev (DuckDB over parquet)          mining/ (MA-SZZ v4.5, ~500 repos, AI debt and escape risk only)
         \                                  /
-         -> core/  aidev access, base table, account groups, commit ordering, hunk matching, history, splits, metrics
+         -> core/  aidev access, account groups, commit ordering, hunk matching, history, splits, metrics
          -> models/<model>/  labels -> features -> train -> baselines -> evaluate -> predict
          -> models/<model>/outputs/  labels, features, trained model, evaluation report (gitignored)
 ```

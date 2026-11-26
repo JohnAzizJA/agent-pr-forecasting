@@ -1,4 +1,0 @@
-id,number,repo_id,agent,user_id,user,title,body,state,created_at,closed_at,merged_at
-1,11,100,Copilot,7,copilot-swe-agent[bot],last day of data,,closed,2026-03-31T23:59:59Z,2026-04-05T10:00:00Z,2026-04-05T10:00:00Z
-2,12,100,Codex,8,alice,after the cutoff,,open,2026-04-01T00:00:00Z,,
-3,13,200,Claude_Code,9,bob,well before the cutoff,,closed,2025-01-01T08:00:00Z,2025-01-02T08:00:00Z,
