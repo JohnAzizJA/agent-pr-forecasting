@@ -48,6 +48,35 @@ the cutoff that `core.aidev` applies.
 - `pr_task_type`: not used. It was dropped after v3 and covers only a small, outdated share of PRs. Task
   kind comes from the PR title and the linked issue instead.
 
+## The pr_commit_details cut (data/interim/)
+
+Hot-spots and AI-comment actionability need per-file patches, but `pr_commit_details` is 12.4 GB, mostly
+`patch`. `uv run python -m core.commit_details` (after `uv run python -m core.base_table`) streams it once
+with DuckDB and keeps `sha`, `pr_id`, `filename`, `status`, `additions`, `deletions` and `patch` for the
+base-table PRs with at least one inline review comment from a human or an AI reviewer (`core.accounts`).
+Force-pushed PRs are kept; join `base_prs` to leave them out. Measured at the pin:
+
+| | rows | PRs | size |
+|---|---:|---:|---:|
+| `pr_commit_details` (downloaded) | 12,116,310 | | 12.4 GB |
+| `data/interim/pr_commit_details.parquet` (the cut) | 2,683,817 | 45,940 | 1,161.5 MB |
+
+The 45,940 PRs (6,577 of them force-pushed) are all the PRs with a human or AI-reviewer inline comment;
+every one is in the base table. The run takes about a minute and writes its counts to
+`data/interim/pr_commit_details_steps.json`.
+
+**Missing patches.** 340,028 rows of the cut (12.7%), in 27,549 PRs, have no `patch` (always null, never
+empty). The downloaded table has the same share (1,596,792 rows, 13.2%).
+
+| why the patch is missing | rows |
+|---|---:|
+| no file: placeholder row of a commit with no listed file | 25,016 |
+| the file changed no lines (binary files such as images, pure renames, mode changes) | 104,784 |
+| the file changed lines but the patch is absent: very large or license-masked | 210,228 |
+
+Rows without a patch are kept, so file lists and line counts stay complete; hunk work drops them and says
+how many.
+
 ## The pin
 
 ```

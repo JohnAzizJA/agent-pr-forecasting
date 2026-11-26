@@ -82,6 +82,19 @@ remain).
 `merged_at` and `closed_at` are as of the v5 snapshot: 1,793 PRs were merged and 3,135 closed after the
 cutoff, although every PR was created before it.
 
+## pr_commit_details cut
+
+Per-file patches of the reviewed PRs only, so hunk work does not scan the 12.4 GB file each time:
+
+```
+uv run python -m core.commit_details
+```
+
+Run it after the base table. It writes `DATA_DIR/interim/pr_commit_details.parquet` and its counts to
+`pr_commit_details_steps.json` (paths from `core.config.interim_paths`): the columns in
+`commit_details.KEPT_COLUMNS` for the base-table PRs with an inline review comment from a human or an AI
+reviewer. Sizes, row counts and why some patches are missing: `dataset/README.md`.
+
 ## History features
 
 What earlier agent PRs of the same repository did to the files a PR touches, from AIDev only (no mining).
