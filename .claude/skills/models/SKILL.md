@@ -132,6 +132,10 @@ data before relying on them, and record the check in the model's README.
   top-level review comments that are not ambiguous (`core/README.md`). `pr_reviews` rows have no commit
   id; the undated `reviewed` timeline events carry the head sha but are not linked to them yet. Matching
   the two would remove most review ambiguity: a `feature/core` story, not a private copy in a model.
+- Use the splits from `core.splits` (`time_split`, `repository_split`, `agent_splits`) and join your rows to
+  their PR ids; pass `split.name` to `core.tracking`. Time validation and test each cover only about 17
+  days at the end of the data, so a label with an observation window (rework, merge) is censored most
+  in test; Google Jules has under 100 PRs in time validation and test. Sizes: `core/README.md`.
 - Check label quality by hand on about 50 cases before training; record the agreement rate.
 - Report the label rate overall, per agent and per repository size; a model is only as good as its label.
 - Error analysis on about 30 cases after evaluation: what the model gets wrong and why.
