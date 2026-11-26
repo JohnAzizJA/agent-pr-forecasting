@@ -1,0 +1,6 @@
+id,pull_request_review_id,user,user_type,path,diff_hunk,position,original_position,commit_id,original_commit_id,body,created_at,in_reply_to_id,pull_request_url
+100,10,carol,User,a.py,,,,,,human comment on PR 1,2026-01-02T00:00:00Z,,
+101,10,Copilot,Bot,a.py,,,,,,agent reply in its own PR,2026-01-03T00:00:00Z,100,
+102,11,coderabbitai[bot],Bot,a.py,,,,,,AI reviewer comment,2026-01-11T00:00:00Z,,
+103,14,carol,User,a.py,,,,,,human comment posted after PR 3 opened,2026-01-25T00:00:00Z,,
+104,12,dave,User,c.py,,,,,,human comment on PR 3,2026-01-21T00:00:00Z,,
