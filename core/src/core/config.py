@@ -1,0 +1,155 @@
+"""Project settings: the one place that reads .env and the environment.
+
+Every path, the AIDev pin, the data cutoff and the random seed come from here, so everyone sees the same
+data the same way. Variables are listed in `.env.example`; a variable set in the environment overrides
+the same one in `.env`.
+"""
+
+import os
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+from dotenv import dotenv_values
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+ENV_FILE = REPO_ROOT / ".env"
+
+SEED = 42
+
+AIDEV_V5_REVISION = "b8dc67df93e7c11f6f20c84129db7232eb1ec253"
+AIDEV_CUTOFF = date(2026, 3, 31)
+"""Last day of AIDev v5 data, inclusive: records created after this day are dropped."""
+
+REQUIRED_VARIABLES = ("AIDEV_BASE", "AIDEV_REVISION", "DATA_DIR")
+
+DEFAULT_MLFLOW_TRACKING_URI = "./mlruns"
+"""Local MLflow folder (gitignored), used when MLFLOW_TRACKING_URI is not set."""
+MLFLOW_DATABASE = "mlflow.db"
+"""The SQLite file inside a local MLflow folder; MLflow no longer accepts plain folder stores."""
+
+
+class ConfigError(RuntimeError):
+    """A setting is missing or wrong."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Settings read from .env and the environment."""
+
+    aidev_base: Path
+    aidev_revision: str
+    data_dir: Path
+
+
+@dataclass(frozen=True)
+class ModelPaths:
+    """Where a model writes its outputs."""
+
+    outputs: Path
+    labels: Path
+    features: Path
+    model: Path
+    metrics: Path
+    report: Path
+
+
+@dataclass(frozen=True)
+class InterimPaths:
+    """Shared tables built from AIDev, under `DATA_DIR/interim/`."""
+
+    base_table: Path
+    base_table_steps: Path
+
+
+@dataclass(frozen=True)
+class MlflowStore:
+    """Where MLflow keeps runs. `folder` and `artifact_root` are set only for a local store."""
+
+    tracking_uri: str
+    folder: Path | None
+    artifact_root: str | None
+
+
+def load_settings(env_file: Path = ENV_FILE) -> Settings:
+    """Read and check the required variables from the environment and `env_file`."""
+    values = {}
+    for name in REQUIRED_VARIABLES:
+        value = _lookup(name, env_file)
+        if not value:
+            raise ConfigError(
+                f"{name} is not set. Add it to {env_file.name} (.env.example lists every variable)."
+            )
+        values[name] = value.strip()
+
+    if values["AIDEV_REVISION"] != AIDEV_V5_REVISION:
+        raise ConfigError(
+            f"AIDEV_REVISION is {values['AIDEV_REVISION']}, but the project is pinned to AIDev v5 "
+            f"({AIDEV_V5_REVISION}). Use the value from .env.example."
+        )
+
+    aidev_base = _resolve(values["AIDEV_BASE"])
+    if not aidev_base.is_dir():
+        raise ConfigError(
+            f"AIDEV_BASE is {aidev_base}, which is not a folder. Point it to the local AIDev v5 parquet "
+            "files (see dataset/README.md)."
+        )
+    return Settings(
+        aidev_base=aidev_base,
+        aidev_revision=values["AIDEV_REVISION"],
+        data_dir=_resolve(values["DATA_DIR"]),
+    )
+
+
+def model_paths(model: str) -> ModelPaths:
+    """The standard output paths of a model under `models/<model>/outputs/`."""
+    outputs = REPO_ROOT / "models" / model / "outputs"
+    return ModelPaths(
+        outputs=outputs,
+        labels=outputs / "labels.parquet",
+        features=outputs / "features.parquet",
+        model=outputs / "model",
+        metrics=outputs / "eval" / "metrics.json",
+        report=outputs / "eval" / "report.md",
+    )
+
+
+def interim_paths(data_dir: Path) -> InterimPaths:
+    """Where the shared tables built from AIDev are saved, under `data_dir/interim/`."""
+    interim = data_dir / "interim"
+    return InterimPaths(
+        base_table=interim / "base_prs.parquet",
+        base_table_steps=interim / "base_prs_steps.json",
+    )
+
+
+def mlflow_store(env_file: Path = ENV_FILE) -> MlflowStore:
+    """Where MLflow runs are kept: a server URI as given, or a local folder holding a SQLite store."""
+    value = (_lookup("MLFLOW_TRACKING_URI", env_file) or DEFAULT_MLFLOW_TRACKING_URI).strip()
+    if value.startswith("file:"):
+        raise ConfigError(
+            "MLFLOW_TRACKING_URI is a file: URI, which MLflow no longer accepts. Give the folder as a "
+            "plain path (e.g. ./mlruns) to get a local SQLite store, or a server URI."
+        )
+    if "://" in value:
+        return MlflowStore(tracking_uri=value, folder=None, artifact_root=None)
+    folder = _resolve(value)
+    return MlflowStore(
+        tracking_uri=f"sqlite:///{(folder / MLFLOW_DATABASE).as_posix()}",
+        folder=folder,
+        artifact_root=(folder / "artifacts").as_uri(),
+    )
+
+
+def _lookup(name: str, env_file: Path) -> str | None:
+    """A variable from the environment, or else from `env_file`."""
+    if os.environ.get(name):
+        return os.environ[name]
+    from_file = dotenv_values(env_file) if env_file.is_file() else {}
+    return from_file.get(name)
+
+
+def _resolve(path: str) -> Path:
+    """A path from a setting; relative paths are taken from the repository root, not the working folder."""
+    resolved = Path(path)
+    return resolved if resolved.is_absolute() else (REPO_ROOT / resolved).resolve()

@@ -9,9 +9,18 @@ Splits, metrics and account groups come from `core/`. Each model has one **unit*
 one **prediction moment** (the latest point its features may use) and one **label** (what it learns).
 
 Every model exposes `predict(pr) -> Prediction(items: list[ScoredItem])`, where
-`ScoredItem(id, score, drivers)`. PR-level models return one item; hot-spots and AI-comment actionability
+`ScoredItem(id, score, drivers)`, from `core.prediction`. `score` is a probability in [0, 1]; `drivers` is a
+tuple of `Driver(feature, contribution)`, the top `MAX_DRIVERS` SHAP contributions by absolute value, built
+with `top_drivers`. PR-level models return one item; hot-spots and AI-comment actionability
 return many. Rules files expose `rules_for(repo)` instead of `predict()`, in
 `models/rules/src/rules/predict.py`, so every model keeps the same scaffold.
+
+The metrics named below are the functions in `core.metrics`, each returning
+`MetricResult(value, n, n_positive)` (NaN when undefined, for example recall with no positive):
+`precision_at_k` and `recall_at_k` (top-k), `pr_auc` (average precision), `roc_auc`, `calibration_error`
+(expected calibration error over `CALIBRATION_BINS = 10` equal-width bins) and `effort_aware_recall`
+(positives caught in the top-scored items within `EFFORT_BUDGET = 20%` of total effort; without an effort
+column it is recall at the top 20% of items).
 
 Thresholds marked "to confirm on data" are named constants with a starting value; check them against the
 data before relying on them, and record the check in the model's README.
@@ -97,6 +106,11 @@ data before relying on them, and record the check in the model's README.
   they cover, against most-frequent-comment and LLM-generated baselines.
 
 ## Shared practice for every model
+- Start from the rows of `core.base_table` (force-pushed PRs left out by default). Its size, commit count,
+  state and close times are snapshot values that include commits pushed after review: use them for
+  labels and row choice only. PR-open size (inputs and the "PR size alone" baseline) must be built from
+  the PR's first commit(s), or it leaks the rework label. PR-open size is not in `core/` yet: rework and
+  AI debt both need it, so it gets its own `feature/core` story. Do not build a private copy in a model.
 - Check label quality by hand on about 50 cases before training; record the agreement rate.
 - Report the label rate overall, per agent and per repository size; a model is only as good as its label.
 - Error analysis on about 30 cases after evaluation: what the model gets wrong and why.

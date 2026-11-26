@@ -23,4 +23,6 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib"
+# Without this, importlib mode names core/tests modules "core.tests.*" and shadows the real core package.
+consider_namespace_packages = true
 testpaths = ["core", "models"]
