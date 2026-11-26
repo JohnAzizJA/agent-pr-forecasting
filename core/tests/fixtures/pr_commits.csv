@@ -1,0 +1,5 @@
+sha,pr_id,author,committer,message
+c2,1,copilot,copilot,second commit of PR 1
+c1,1,copilot,copilot,first commit of PR 1 listed second
+c3,2,alice,alice,commit of the PR after the cutoff
+c4,3,bob,bob,commit of the old PR

@@ -33,5 +33,11 @@ $ARGUMENTS
 - Each acceptance criterion and how it is met (or why not).
 - Any numbers produced, with sample sizes.
 - The reviewer's verdict and what you did about its findings.
-- What you noticed but left out of scope.
+- What you noticed but left out of scope, and where each item went. Before reporting, sort each one:
+  - a fact later stories need (a data quirk, a limit, a pitfall): add it to the matching skill, e.g. a
+    gotcha in `aidev` or a note in `models`, so every teammate's agent sees it;
+  - a stale line in a `.claude` file or a README: fix it;
+  - work that needs its own story: list it in the report for the user;
+  - a one-off with no later use: drop it.
+  Never keep such notes only in private memory: teammates' agents cannot see it.
 - A suggested commit message: `PRF-<number>: <what changed>`.
