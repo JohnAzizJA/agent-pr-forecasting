@@ -53,7 +53,7 @@ scripts/              team scripts, e.g. new_model.py
 data/                 local data, gitignored
 ```
 
-Modules named in these files that do not exist yet (`core/splits.py`, `core/accounts.py`, `core.config`,
+Modules named in these files that do not exist yet (`core/splits.py`, `core/accounts.py`,
 `core.prediction`) are the planned layout; they are created by `feature/core` stories.
 
 ## Rules, skills and agents
