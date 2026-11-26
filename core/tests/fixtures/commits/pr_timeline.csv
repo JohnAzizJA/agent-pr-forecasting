@@ -1,0 +1,12 @@
+pr_id,event,commit_id,created_at,actor,message
+1,committed,a1,,,first commit
+1,commented,,2025-06-01T10:00:00Z,carol,please fix
+1,committed,a2,,,fix after review
+1,labeled,,2025-06-01T11:00:00Z,carol,
+2,committed,b1,,,add feature
+2,committed,b2,,,Merge branch 'main' into codex/feature
+2,committed,b3,,,Merge branch 'feature-x' into codex/feature
+2,committed,b4,,,Merge remote-tracking branch 'origin/master' into codex/feature
+3,committed,c1,,,listed second in pr_commits
+3,commented,,2025-06-03T09:00:00Z,dave,
+5,committed,f1,,,commit of a PR outside the base table

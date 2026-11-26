@@ -60,6 +60,9 @@ class InterimPaths:
 
     base_table: Path
     base_table_steps: Path
+    commits: Path
+    commits_steps: Path
+    commits_check: Path
 
 
 @dataclass(frozen=True)
@@ -120,6 +123,9 @@ def interim_paths(data_dir: Path) -> InterimPaths:
     return InterimPaths(
         base_table=interim / "base_prs.parquet",
         base_table_steps=interim / "base_prs_steps.json",
+        commits=interim / "commits.parquet",
+        commits_steps=interim / "commits_steps.json",
+        commits_check=interim / "commits_check.json",
     )
 
 

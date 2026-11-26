@@ -111,6 +111,15 @@ data before relying on them, and record the check in the model's README.
   labels and row choice only. PR-open size (inputs and the "PR size alone" baseline) must be built from
   the PR's first commit(s), or it leaks the rework label. PR-open size is not in `core/` yet: rework and
   AI debt both need it, so it gets its own `feature/core` story. Do not build a private copy in a model.
+- "What happened after a review or comment" comes only from `core.commits`. Prefer the commit id over
+  time: review comments carry `original_commit_id` (the head when written; `commit_id` moves later), and
+  with it the result is never ambiguous. By time, about half of reviews and review comments have a commit
+  that is `ambiguous` (no dated event between push and review); PR comments almost never do (0.3%).
+  Decide per label whether to drop ambiguous pairs and report how many. A reply's `original_commit_id`
+  is its thread's first commit, not the head when the reply was written. Order check: 97.8% agreement on
+  top-level review comments that are not ambiguous (`core/README.md`). `pr_reviews` rows have no commit
+  id; the undated `reviewed` timeline events carry the head sha but are not linked to them yet. Matching
+  the two would remove most review ambiguity: a `feature/core` story, not a private copy in a model.
 - Check label quality by hand on about 50 cases before training; record the agreement rate.
 - Report the label rate overall, per agent and per repository size; a model is only as good as its label.
 - Error analysis on about 30 cases after evaluation: what the model gets wrong and why.

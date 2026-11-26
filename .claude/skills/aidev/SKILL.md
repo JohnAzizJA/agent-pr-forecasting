@@ -35,11 +35,13 @@ unfiltered. `all_pull_request` is not downloaded. `pr_task_type` is not used: it
 covers only a small, outdated share of PRs; take task kind from the PR title and the linked issue.
 
 ## Gotchas
-1. **`pr_commits` has no timestamps.** Order commits within a PR with the `pr_timeline` `committed`
-   events. Before relying on them, check them on a sample against the `commit_id` on review comments (the
-   head commit at comment time). Reviews do have timestamps: `pr_reviews.submitted_at`; only commits do not.
-   The `committed` and `reviewed` timeline events have no `created_at` either, so their only order is the
-   file's row order: the `pr_commits` and `pr_timeline` views expose it as `file_row_number`.
+1. **No commit times anywhere.** `pr_commits` and `pr_commit_details` have no date column, and the
+   `committed` and `reviewed` timeline events have no `created_at` (all 1.72M and 379k rows); every other
+   timeline event is dated and in time order. Never order commits yourself: use `core.commits` (one row
+   per commit with `position`, `time_after`/`time_before` bounds from the dated events around it,
+   `merge_from_main`) and its `commit_states()` / `commit_state` macro for "after this review or
+   comment". Timeline order and `pr_commits` row order are identical where both are complete. Rates and
+   caveats: `core/README.md`.
 2. **Cutoff.** v5 re-fetched comments, reviews, commits and timelines as a later snapshot. Keep only
    records with `created_at` on or before 2026-03-31. `core.aidev` does this; rows with no time (the
    `committed` and `reviewed` timeline events) are kept, and tables with no time column are cut through
@@ -82,3 +84,28 @@ covers only a small, outdated share of PRs; take task kind from the PR title and
    `commit_stats_additions`/`commit_stats_deletions` are always set. `pr_commits` lists at most 250
    commits per PR and has 2,155 duplicate (pr_id, sha) rows. About 129k commits are merge commits
    ("Merge ..." messages) that can add base-branch lines to commit-level sums. Details in `core/README.md`.
+13. **Sampling in DuckDB.** `USING SAMPLE` in a query with a `WHERE` samples before the filter and can
+   return nothing. For a reproducible sample of filtered rows use `ORDER BY hash(<id> + SEED) LIMIT n`.
+14. **Review comments have no `pr_id`.** Join `pr_review_comments.pull_request_review_id = pr_reviews.id`
+   (all 291,248 rows join), then `pr_reviews.pr_id`. `pr_reviews` has no commit id either: the head a
+   review saw is only in the undated `reviewed` event, which is not linked to the review (PRF-106 links
+   them). Placed by `submitted_at` alone, about half of reviews have an ambiguous commit.
+15. **Comment lines come from the `diff_hunk` header.** Review comments have no file line columns:
+   `position` and `original_position` count lines inside the diff. Take file lines from the
+   `@@ -a,b +c,d @@` header of `diff_hunk`. Use `original_commit_id` (the head when the comment was
+   written); `commit_id` moves to later commits as the PR is updated (implied head matches
+   `original_commit_id` 78.3% of the time, `commit_id` 44.7%). Replies keep their thread's commit.
+16. **Many PRs are empty at open.** 28.9% of base-table PRs (91,217) have no changed lines in their first
+   commit, mostly Copilot (90,258 of its 93,106: an "Initial plan" commit, with the code pushed later),
+   and 25.1% start as drafts. PR-level features use the prediction moment, not `created_at`: the
+   `ready_for_review` time for drafts; just before the `time_before` of the first commit with changed
+   lines when code arrives after open; otherwise PR open. PRs with no upper bound or no code in
+   `pr_commit_details` are excluded and counted. Decided 2026-11-26; written into PRF-15 and the
+   PR-level stories that use it.
+17. **Title and body are as of the v5 snapshot, not as of open.** 97,287 base-table PRs were renamed after
+   open (83,386 of 93,106 Copilot PRs), and the `renamed` event's `message` is null, so the old title is
+   lost. Count renamed PRs and report text features with and without title and body.
+18. **Issue links may be undated.** `related_issue` has 100,050 links for 70,335 PRs (not the proposal's
+   ~38k). 55,514 come from the PR `body` and 44,536 from the timeline; timeline links have no date and may
+   have been made after open. Use them as PR-open features only if they can be dated before the moment;
+   otherwise report with and without them.
