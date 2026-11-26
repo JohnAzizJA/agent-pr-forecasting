@@ -80,3 +80,80 @@ remain).
 
 `merged_at` and `closed_at` are as of the v5 snapshot: 1,793 PRs were merged and 3,135 closed after the
 cutoff, although every PR was created before it.
+
+## Splits
+
+Every model evaluates on the splits in `core.splits` and makes none of its own. They use only `pr_id`,
+`repo_id`, `agent` and `created_at`, never a label or flag, and cover all 361,296 base-table PRs,
+force-pushed ones too. A model joins its own rows (files, hunks, comments) to the PR ids of each part, so
+all rows of one PR are on the same side.
+
+```python
+from core import splits
+from core.config import interim_paths, load_settings
+
+prs = splits.load_base_prs(interim_paths(load_settings().data_dir).base_table)
+time = splits.time_split(prs)  # time.train / .validation / .test: sets of pr_id
+repository = splits.repository_split(prs)  # repository.frame(): pr_id, part, for joins
+for agent in splits.agent_splits(prs):  # agent.name is "agent:<agent>"; pass it to core.tracking
+    print(agent.name, len(agent.test))
+```
+
+Always compute splits on all base-table PRs as above and join your rows to them, so every model reports
+the same split sizes. The repository split is also stable on subsets: each repository's part depends only
+on its own id, so calling it on fewer PRs gives those PRs the same parts. The agent split
+tests a new agent, not time order: train holds other agents' PRs created after many of the held-out
+agent's test PRs.
+
+| split | train | validation | test |
+|---|---|---|---|
+| `time` | created before 2026-02-26 | 2026-02-26 to 2026-03-14 | from 2026-03-15 |
+| `repository` | about 65% of repositories | about 15% of repositories | about 20% of repositories |
+| `agent:<agent>` | other agents, before 2026-03-15 | other agents, from 2026-03-15 | the held-out agent |
+
+The two dates are fixed in `core.config` (`TIME_SPLIT_VALIDATION_START`, `TIME_SPLIT_TEST_START`): the
+day boundaries closest to the 70% and 85% points of `created_at`. `splits.time_cutoffs()` recomputes those
+points to show drift but never moves the dates. Each repository's part comes from SHA-256 of
+`"{SEED}:{repo_id}"` mapped to [0, 1): below 0.20 test, below 0.35 validation, the rest train
+(`REPOSITORY_SPLIT_*_SHARE` in `core.config`). So the repository split is the same on any machine, in any
+row order and on any subset of PRs, and its shares are close to, not exactly, 65 / 15 / 20%.
+
+### Sizes (measured at the pin)
+
+`uv run python -m core.splits` writes these to `DATA_DIR/interim/splits_summary.json`, with first and last
+`created_at` and PRs per agent for every part.
+
+| split | train | validation | test |
+|---|---:|---:|---:|
+| `time` | 253,914 (70.3%) | 52,003 (14.4%) | 55,379 (15.3%) |
+| `repository` (repositories) | 16,486 (64.9%) | 3,882 (15.3%) | 5,034 (19.8%) |
+| `repository` (PRs) | 225,586 (62.4%) | 72,147 (20.0%) | 63,563 (17.6%) |
+| `agent:Claude_Code` | 171,886 | 16,813 | 172,597 |
+| `agent:Copilot` | 215,671 | 47,241 | 98,384 |
+| `agent:Cursor` | 294,432 | 53,956 | 12,908 |
+| `agent:Devin` | 295,143 | 54,934 | 11,219 |
+| `agent:Google_Jules` | 302,521 | 55,318 | 3,457 |
+| `agent:OpenAI_Codex` | 249,932 | 48,633 | 62,731 |
+
+PRs per agent in each part of the time split:
+
+| agent | train | validation | test |
+|---|---:|---:|---:|
+| Claude_Code | 101,913 | 32,118 | 38,566 |
+| Copilot | 79,940 | 10,306 | 8,138 |
+| OpenAI_Codex | 48,547 | 7,438 | 6,746 |
+| Cursor | 9,960 | 1,525 | 1,423 |
+| Devin | 10,180 | 594 | 445 |
+| Google_Jules | 3,374 | 22 | 61 |
+
+### What to watch for
+
+- **Short, recent test windows.** PR volume grows steeply (99,130 PRs in March 2026 alone), so validation
+  and test each cover only about 17 days. Test PRs had at most 17 days before the data ends to be
+  reviewed, reworked or merged: a label with an observation window must account for this.
+- **Agents shift over time.** Claude Code is 40% of time-train but 70% of time-test; Google Jules has 22
+  validation and 61 test PRs, too few for a per-agent number on the time split.
+- **Repository sizes vary.** The repository split holds out 19.8% / 15.3% of repositories, but its PR
+  shares are 62.4 / 20.0 / 17.6%: the largest repository (13,461 PRs) is in validation.
+- **Claude Code's agent split** leaves 16,813 validation PRs (4.7%), since the other agents have few PRs
+  after 2026-03-15.

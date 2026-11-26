@@ -21,6 +21,22 @@ AIDEV_V5_REVISION = "b8dc67df93e7c11f6f20c84129db7232eb1ec253"
 AIDEV_CUTOFF = date(2026, 3, 31)
 """Last day of AIDev v5 data, inclusive: records created after this day are dropped."""
 
+TIME_SPLIT_VALIDATION_START = date(2026, 2, 26)
+"""First day (00:00 UTC) of the time split's validation part; earlier PRs are train.
+
+Fixed once from the base table (PRF-3): the day boundary closest to the 70% point of `created_at`.
+70.28% of the 361,296 base-table PRs were created before it.
+"""
+TIME_SPLIT_TEST_START = date(2026, 3, 15)
+"""First day (00:00 UTC) of the time split's test part; also where the held-out-agent split's validation
+starts. Fixed once from the base table (PRF-3): the day boundary closest to the 85% point of
+`created_at`. 84.67% of the 361,296 base-table PRs were created before it.
+"""
+REPOSITORY_SPLIT_VALIDATION_SHARE = 0.15
+"""Share of repositories held out for validation in the held-out-repository split."""
+REPOSITORY_SPLIT_TEST_SHARE = 0.20
+"""Share of repositories held out for test in the held-out-repository split."""
+
 REQUIRED_VARIABLES = ("AIDEV_BASE", "AIDEV_REVISION", "DATA_DIR")
 
 DEFAULT_MLFLOW_TRACKING_URI = "./mlruns"
@@ -60,6 +76,7 @@ class InterimPaths:
 
     base_table: Path
     base_table_steps: Path
+    splits_summary: Path
 
 
 @dataclass(frozen=True)
@@ -120,6 +137,7 @@ def interim_paths(data_dir: Path) -> InterimPaths:
     return InterimPaths(
         base_table=interim / "base_prs.parquet",
         base_table_steps=interim / "base_prs_steps.json",
+        splits_summary=interim / "splits_summary.json",
     )
 
 

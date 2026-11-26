@@ -623,6 +623,7 @@ source = { editable = "core" }
 dependencies = [
     { name = "duckdb" },
     { name = "mlflow" },
+    { name = "pandas" },
     { name = "python-dotenv" },
 ]
 
@@ -630,6 +631,7 @@ dependencies = [
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "mlflow", specifier = ">=3.18.0" },
+    { name = "pandas", specifier = ">=3.1.1" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
 ]
 
