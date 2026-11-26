@@ -9,9 +9,18 @@ Splits, metrics and account groups come from `core/`. Each model has one **unit*
 one **prediction moment** (the latest point its features may use) and one **label** (what it learns).
 
 Every model exposes `predict(pr) -> Prediction(items: list[ScoredItem])`, where
-`ScoredItem(id, score, drivers)`. PR-level models return one item; hot-spots and AI-comment actionability
+`ScoredItem(id, score, drivers)`, from `core.prediction`. `score` is a probability in [0, 1]; `drivers` is a
+tuple of `Driver(feature, contribution)`, the top `MAX_DRIVERS` SHAP contributions by absolute value, built
+with `top_drivers`. PR-level models return one item; hot-spots and AI-comment actionability
 return many. Rules files expose `rules_for(repo)` instead of `predict()`, in
 `models/rules/src/rules/predict.py`, so every model keeps the same scaffold.
+
+The metrics named below are the functions in `core.metrics`, each returning
+`MetricResult(value, n, n_positive)` (NaN when undefined, for example recall with no positive):
+`precision_at_k` and `recall_at_k` (top-k), `pr_auc` (average precision), `roc_auc`, `calibration_error`
+(expected calibration error over `CALIBRATION_BINS = 10` equal-width bins) and `effort_aware_recall`
+(positives caught in the top-scored items within `EFFORT_BUDGET = 20%` of total effort; without an effort
+column it is recall at the top 20% of items).
 
 Thresholds marked "to confirm on data" are named constants with a starting value; check them against the
 data before relying on them, and record the check in the model's README.
