@@ -6,11 +6,7 @@ authors = [
     { name = "John", email = "johnazizja10@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = [
-    "duckdb>=2.0.1",
-    "mlflow>=3.18.0",
-    "python-dotenv>=1.2.4",
-]
+dependencies = []
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]

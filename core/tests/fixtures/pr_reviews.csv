@@ -1,3 +1,0 @@
-id,pr_id,user,user_type,state,submitted_at,body
-1,1,carol,User,COMMENTED,2026-03-31T12:00:00Z,before the cutoff
-2,1,carol,User,APPROVED,2026-04-01T00:00:01Z,after the cutoff

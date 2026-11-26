@@ -22,7 +22,7 @@ These protect the results. Breaking one makes the numbers worthless, however goo
 
 ## Labels
 - Label definitions live in the `models` skill. Do not change a definition unless the story says to.
-- Bots and agents never count as human reviewers. Use the account groups from `core.accounts`, never `user_type` or the `[bot]` suffix alone.
+- Bots and agents never count as human reviewers. Use the account groups from `core/accounts.py`.
 - Labels are mined, not hand-made. Hand-checked samples are only for validating labels.
 - Record how many items each filtering step drops, and why.
 

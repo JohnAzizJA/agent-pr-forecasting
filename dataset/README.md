@@ -1,52 +1,61 @@
 # dataset/
 
-How every teammate gets the same AIDev v5 files. **One download serves every model.** Models never
-download data: they read these files through `core.aidev`, which finds them with `AIDEV_BASE` in `.env`.
+Pulls the pinned AIDev v5 tables from HuggingFace to local parquet. **One
+pull serves every model.** Nothing else in the project downloads this data.
 
-## Download
+Standalone uv project with a single dependency, so the pull can be re-run on a
+machine with no modelling stack, and a model's dependencies can change without
+touching the thing that fetches the data.
 
-From the repository root, with uv installed (about 15.6 GB; ask the team before starting it on a
-shared or metered connection):
+## Run it
 
 ```powershell
-uvx --from huggingface_hub hf download hao-li/AIDev `
-  pull_request.parquet repository.parquet pr_reviews.parquet pr_review_comments.parquet `
-  pr_comments.parquet pr_commits.parquet pr_commit_details.parquet pr_timeline.parquet `
-  issue.parquet related_issue.parquet all_user.parquet all_repository.parquet `
-  --repo-type dataset --revision b8dc67df93e7c11f6f20c84129db7232eb1ec253 --local-dir data/raw/aidev
+cd dataset    # from the repository root
+uv sync
+uv run src/pull.py
+uv run src/pull.py --verify
 ```
 
-On macOS or Linux, end each line with `\` instead of `` ` ``. Then set `AIDEV_BASE=./data/raw/aidev` in
-`.env` (it is the default in `.env.example`).
+`--verify` row-counts every table against the counts measured at the pin. Run
+it before building anything: a truncated download looks exactly like a small
+dataset until a label comes out wrong.
 
-The command is safe to re-run: files already present and complete are skipped. To check a copy without
-downloading anything, add `--dry-run`. `hf download` checks every file against the hash at the pinned
-commit and records that commit in `data/raw/aidev/.cache/huggingface/`.
+```powershell
+uv run src/pull.py --dry-run            # what is missing
+uv run src/pull.py --force              # re-pull everything
+uv run src/pull.py --only pr_reviews    # one table
+```
 
-## What lands in data/raw/aidev/
+Re-running is cheap — files already present are skipped.
 
-Every AIDev-pop table, plus `all_user` and `all_repository`. Row counts are measured at the pin, before
-the cutoff that `core.aidev` applies.
+## What lands in data/raw/
 
-| table | rows | size |
-|---|---:|---:|
-| `pull_request` | 361,296 | 362 MB |
-| `repository` | 25,402 | 1.5 MB |
-| `pr_reviews` | 541,831 | 212 MB |
-| `pr_review_comments` | 291,248 | 326 MB |
-| `pr_comments` | 676,098 | 690 MB |
-| `pr_commits` | 1,718,829 | 341 MB |
-| `pr_commit_details` | 12,116,310 | 12.4 GB |
-| `pr_timeline` | 6,515,552 | 1.1 GB |
-| `issue` | 72,664 | 75 MB |
-| `related_issue` | 100,050 | 1.3 MB |
-| `all_user` | 399,962 | 14 MB |
-| `all_repository` | 957,209 | 58 MB |
+| table | rows | used by |
+|---|---|---|
+| `pull_request` | 361,296 | every model |
+| `repository` | 25,402 | every model (features, splits) |
+| `pr_timeline` | filtered to 8 events | rework risk, escape risk, hot-spots |
+| `pr_reviews` | 541,831 | rework risk, escape risk, scorecards |
+| `pr_review_comments` | 291,248 | hot-spots, actionability, rules files |
+| `pr_comments` | 676,098 | rules files |
+| `pr_commits` | 1,718,829 | hot-spots, actionability |
+| `related_issue` | 100,050 | rework risk (linked issue), delegation risk, ambiguity |
+| `issue` | 72,664 | rework risk (linked issue), delegation risk, ambiguity |
+| `all_user` | — | author features |
+| `pr_task_type` | 32,702 | RQ7 — **not in v5; from the frozen `hao-li/AIDev-7.6M` copy** |
 
-**Not downloaded:**
-- `all_pull_request` (full scope, 6.7 GB): we use the AIDev-pop subset only.
-- `pr_task_type`: not used. It was dropped after v3 and covers only a small, outdated share of PRs. Task
-  kind comes from the PR title and the linked issue instead.
+Plus `dataset_revision.txt`, which records the exact commit the data came from.
+This list matches the tables in `.claude/skills/aidev/SKILL.md`; change both together.
+
+**`pr_commit_details` is planned, not pulled yet.** 12,116,310 rows, one per
+file per commit, carrying `patch` — gigabytes. Hot-spots (files and hunks at the
+reviewed commit) and AI-comment actionability (did a later commit change the
+commented lines) need it. Which columns and rows to pull is still to be decided.
+
+**`pr_timeline` is filtered, not whole.** 6,515,552 rows reduced to eight event
+types. `committed` is the one that matters most: it carries the commit timing
+that `pr_commits` lacks entirely, which is the only way to tell whether new
+code followed a review.
 
 ## The pin
 
@@ -54,21 +63,26 @@ the cutoff that `core.aidev` applies.
 hao-li/AIDev @ b8dc67df93e7c11f6f20c84129db7232eb1ec253
 ```
 
-**Never un-pin it.** v5 is the `v5` tag of `hao-li/AIDev`; the pin is the commit that tag points to.
-Upstream `main` moves with new releases, and on 2026-10-19 a whole table was deleted within one
-afternoon. The pin lives in `core/src/core/config.py` (`AIDEV_V5_REVISION`), `.env.example`
-(`AIDEV_REVISION`), `src/config.py` and `mining/src/select_targets.py`: change all of them together.
-`core.config` refuses any other revision.
+**Never un-pin it.** v5 is the `v5` tag of `hao-li/AIDev`; the pin is the commit
+that tag points to. Upstream `main` moves with new releases, and on 2026-10-19 a
+whole table was deleted within one afternoon.
 
-## Legacy pull script
+`hao-li/AIDev-7.6M` is a frozen copy of v5: every table it shares with the `v5`
+tag is byte-identical. It is used for one table only, `pr_task_type`, which v5
+does not have (`TASK_TYPE_BASE` in `src/config.py`).
 
-`src/pull.py` is the earlier way to get the data: a standalone uv project that copies the tables to
-`data/raw/` (not `data/raw/aidev/`), keeps only eight `pr_timeline` events, skips `pr_commit_details` and
-also pulls `pr_task_type`. Its files do not match the download above, so do not mix the two. Use
-`hf download` for anything the models read. To run it anyway: `cd dataset`, `uv sync`,
-`uv run src/pull.py` (`--verify` row-counts what is on disk).
+`src/config.py` is the source of the pin. `.env.example` (`AIDEV_REVISION`) and
+`mining/src/select_targets.py` must match it: change all three together. Models
+never hardcode it — they read `data/raw/dataset_revision.txt`, written next to
+the data it describes.
+
+Before pulling, `check_mining_pin()` compares against
+`../mining/data/dataset_revision.txt` and stops if they differ. The mined git
+history and these tables have to describe the same PRs.
 
 ## What is NOT here
 
-The mined git history (the repositories at `agent-pr-forecasting/aidev-bug-mining` on Hugging Face) is
-produced by `../mining/`, not by AIDev. Only AI debt and escape risk use it.
+The mined git history — the 314 repos at
+`agent-pr-forecasting/aidev-bug-mining` on HuggingFace. That is produced by
+`../mining/`, not by AIDev, and the models that need it (AI debt, escape risk)
+fetch it separately.
