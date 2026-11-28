@@ -83,6 +83,10 @@ class InterimPaths:
     commit_details_steps: Path
     duckdb_temp: Path
     splits_summary: Path
+    hunks: Path
+    comment_hunks: Path
+    hunks_steps: Path
+    hunks_check_sheet: Path
 
 
 @dataclass(frozen=True)
@@ -150,6 +154,10 @@ def interim_paths(data_dir: Path) -> InterimPaths:
         commit_details_steps=interim / "pr_commit_details_steps.json",
         duckdb_temp=interim / ".duckdb_tmp",
         splits_summary=interim / "splits_summary.json",
+        hunks=interim / "hunks.parquet",
+        comment_hunks=interim / "comment_hunks.parquet",
+        hunks_steps=interim / "hunks_steps.json",
+        hunks_check_sheet=interim / "hunks_check_sheet.md",
     )
 
 
