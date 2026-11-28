@@ -1,0 +1,50 @@
+sha,pr_id,filename,status,additions,deletions,patch
+a,1,f.py,modified,1,0,"@@ -1,5 +1,6 @@
+ L1
+ L2
++NEW
+ L3
+ L4
+ L5"
+b,1,f.py,modified,1,1,"@@ -8,7 +8,7 @@
+ L7
+ L8
+ L9
+-L10
++L10x
+ L11
+ L12
+ L13"
+b,1,"g,1.py",added,3,0,"@@ -0,0 +1,3 @@
++g1
++g2
++g3"
+c,1,f.py,modified,1,1,"@@ -16,7 +16,7 @@
+ L15
+ L16
+ L17
+-L18
++L18x
+ L19
+ L20
+ L21"
+x,2,f.py,modified,1,0,"@@ -1,1 +1,2 @@
+ L1
++L1b"
+x,2,big.lock,modified,5000,10,
+m,3,f.py,modified,1,0,"@@ -1,1 +1,2 @@
+ L1
++from main"
+n,3,f.py,modified,1,0,"@@ -1,2 +1,3 @@
+ L1
+ from main
++L1c"
+p,4,f.py,modified,1,0,"@@ -1,1 +1,2 @@
+ L1
++L1d"
+v,5,f.py,modified,1,0,"@@ -1,1 +1,2 @@
+ L1
++L1e"
+r,6,new.py,renamed,1,0,"@@ -1,1 +1,2 @@
+ L1
++L1f"

@@ -1,0 +1,42 @@
+id,pull_request_review_id,user,user_type,path,diff_hunk,position,original_position,commit_id,original_commit_id,body,created_at,in_reply_to_id,pull_request_url
+101,10,carol,User,f.py,"@@ -1,5 +1,6 @@
+ L1
+ L2
++NEW",,3,c,a,on the first commit; commit_id moved to the head since,2026-01-02T00:00:00Z,,
+102,11,carol,User,f.py,"@@ -7,7 +8,7 @@
+ L7
+ L8
+ L9
+-L10
++L10x",5,5,b,b,on the second commit,2026-01-03T00:00:00Z,,
+103,11,carol,User,f.py,"@@ -7,7 +8,7 @@
+ L7
+ L8
+ L9
+-L10",4,4,b,b,on the removed line,2026-01-03T00:00:00Z,,
+104,11,dave,User,f.py,"@@ -7,7 +8,7 @@
+ L7
+ L8
+ L9
+-L10
++L10x",5,5,b,b,reply in the thread,2026-01-03T00:00:00Z,102,
+105,11,carol,User,"g,1.py","@@ -0,0 +1,3 @@
++g1
++g2",2,2,c,c,on a file added in the second commit,2026-01-04T00:00:00Z,,
+106,11,carol,User,f.py,"@@ -40,3 +41,3 @@
+ L40",1,1,c,c,on a line no commit changed,2026-01-04T00:00:00Z,,
+107,11,carol,User,f.py,,,,c,c,no diff_hunk,2026-01-04T00:00:00Z,,
+108,11,carol,User,f.py,"@@ -1,5 +1,6 @@
+ L1",1,1,zzz,zzz,on a commit the PR does not have,2026-01-04T00:00:00Z,,
+109,11,carol,User,h.py,"@@ -1,1 +1,1 @@
+ h1",1,1,c,c,on a file the PR never changed,2026-01-04T00:00:00Z,,
+201,20,carol,User,f.py,"@@ -1,1 +1,2 @@
+ L1",1,1,x,x,a file of this commit has no patch,2026-01-02T00:00:00Z,,
+301,30,carol,User,f.py,"@@ -1,1 +1,2 @@
+ L1",1,1,n,n,after a merge from main,2026-01-02T00:00:00Z,,
+401,40,carol,User,f.py,"@@ -1,1 +1,2 @@
+ L1",1,1,q,q,a commit with no details,2026-01-02T00:00:00Z,,
+501,50,carol,User,f.py,"@@ -1,1 +1,2 @@
+ L1",1,1,v,v,force-pushed PR,2026-01-02T00:00:00Z,,
+601,60,carol,User,new.py,"@@ -1,1 +1,2 @@
+ L1",1,1,r,r,renamed file,2026-01-02T00:00:00Z,,

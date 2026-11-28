@@ -1,0 +1,7 @@
+id,number,repo_id,agent,user_id,user,title,body,state,created_at,closed_at,merged_at
+1,11,100,Codex,1,alice,several commits and comments,,closed,2026-01-01T00:00:00Z,2026-01-10T00:00:00Z,
+2,12,100,Codex,1,alice,a file without its patch,,closed,2026-01-01T00:00:00Z,2026-01-10T00:00:00Z,
+3,13,100,Codex,1,alice,merged main into the branch,,closed,2026-01-01T00:00:00Z,2026-01-10T00:00:00Z,
+4,14,100,Codex,1,alice,a commit without details,,closed,2026-01-01T00:00:00Z,2026-01-10T00:00:00Z,
+5,15,100,Codex,1,alice,force-pushed so not in commit order,,closed,2026-01-01T00:00:00Z,2026-01-10T00:00:00Z,
+6,16,100,Codex,1,alice,a renamed file,,closed,2026-01-01T00:00:00Z,2026-01-10T00:00:00Z,
