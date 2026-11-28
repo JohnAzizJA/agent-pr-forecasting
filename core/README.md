@@ -2,7 +2,8 @@
 
 Shared code for every model: AIDev access (`aidev`), settings (`config`), account groups (`accounts`),
 the base table (`base_table`), repository history features (`history`), the prediction contract
-(`prediction`), commit order (`commits`), metrics and experiment tracking.
+(`prediction`), commit order (`commits`), cumulative diffs and comment hunks (`hunks`), metrics and
+experiment tracking.
 Models import from here and never from each other.
 ## Base table
 
@@ -283,6 +284,114 @@ Run it after the base table. It writes `DATA_DIR/interim/pr_commit_details.parqu
 `pr_commit_details_steps.json` (paths from `core.config.interim_paths`): the columns in
 `commit_details.KEPT_COLUMNS` for the base-table PRs with an inline review comment from a human or an AI
 reviewer. Sizes, row counts and why some patches are missing: `dataset/README.md`.
+
+## Hunks: cumulative diffs and review comments
+
+Which file and hunk each inline review comment points at, and what the PR's diff (base to head) looked
+like at any commit, built once for hot-spots and AI-comment actionability:
+
+```
+uv run python -m core.hunks
+```
+
+Run it after `core.commits` and `core.commit_details`. It takes about 16 minutes, in 70 batches of about
+100 MB of patch text each (one progress line per batch), with DuckDB at one thread and 1.5 GB: the cut's
+patches add up to 6.9 GB of text and are stored in row groups of about 300 MB. The process stays near
+200 MB. It writes, under `DATA_DIR/interim/` (paths from `core.config.interim_paths`):
+
+| file | one row per | columns |
+|---|---|---|
+| `hunks.parquet` | hunk of a rebuilt diff | `pr_id`, `sha` (the commit the diff stands at), `filename`, `hunk_index`, `old_start`, `old_lines`, `new_start`, `new_lines`, `added`, `removed` |
+| `comment_hunks.parquet` | inline review comment | `comment_id`, `pr_id`, `path`, `original_commit_id`, `side` (`LEFT`/`RIGHT`), `line`, `hunk_index`, `header_agrees`, `text_agrees`, `status` (`matched` or the reason it was dropped) |
+| `hunks_steps.json` | | the counts below |
+| `hunks_check_sheet.md` | | 50 matched comments, one per PR drawn with the seed, for the hand check |
+
+Diffs are rebuilt at every commit a comment was written on. For other commits, call
+`hunks.cumulative_diff(commits, sha)` (or `cumulative_diffs` for several) with the PR's commits in order.
+
+### How it works
+
+- **Rebuild.** AIDev has only per-commit patches. Each file is kept as a list of lines, each an unchanged
+  base line (its number in the base file) or a line the PR added (its text), and each commit's patch is
+  applied in `core.commits` order. Every context and removed line is checked against what the list holds
+  there, so a wrong order or a missing commit fails instead of giving a wrong diff. A patch hunk with
+  fewer than 3 trailing context lines, or a "No newline at end of file" mark on an old line, fixes where
+  the file ends; a line with that mark differs from the same line with a newline, as in git. The diff is
+  cut into hunks as `git diff` does: 3 context lines, and changes at most 6 unchanged lines apart share
+  a hunk.
+- **Match.** A comment's `diff_hunk` is one hunk of the PR diff at its `original_commit_id` (the head when
+  it was written; `commit_id` has moved to a later commit for 52% of comments), cut off at the commented
+  line. The line comes from the `@@ -a,b +c,d @@` header plus the lines below it: `LEFT` (old file) if the
+  last line is removed, `RIGHT` (new file) otherwise. The comment is matched to the rebuilt hunk of its
+  `path` that holds that line. Comments reach their PR through `pr_reviews` on
+  `pr_review_comments.pull_request_review_id = pr_reviews.id`.
+- **Two automatic checks** per matched comment: `header_agrees` (the rebuilt hunk starts at the same old
+  and new lines as the comment's own hunk) and `text_agrees` (the comment's lines equal the rebuilt hunk's
+  first lines, where the text is known; the "No newline" mark is ignored, since a `diff_hunk` stops
+  before it).
+- **Drops.** A diff is dropped at the first commit that cannot be used (no file details, a merge from
+  main, a 300-file list) or the first file patch that cannot be applied (renamed or copied, no patch for
+  changed lines, two different rows for one file, a patch that does not fit); diffs at earlier commits
+  are kept. Comments on a dropped diff get its reason.
+
+### Results (measured at the pin, 2026-11-28)
+
+282,404 inline comments in the 45,914 PRs of the cut.
+
+| status | comments |
+|---|---:|
+| **matched** | **166,209** (58.9% of all; 73.8% of the 225,143 in PRs with a commit order) |
+| PR not in `core.commits` (force-pushed) | 57,261 |
+| a merge-from-main commit up to the comment's commit | 26,973 |
+| a file renamed or copied (old name not in AIDev) | 10,771 |
+| a file changed lines but has no patch | 9,638 |
+| the comment has no `diff_hunk` | 4,374 |
+| a patch does not fit the file rebuilt so far | 3,049 |
+| a commit lists 300 files (list may be cut) | 1,556 |
+| a commit with no file details (beyond the first 30, or missing) | 1,355 |
+| the comment's file is not in the rebuilt diff | 647 |
+| `original_commit_id` is not one of the PR's commits | 352 |
+| the commented line is in no rebuilt hunk | 167 |
+| a file has two different rows in one commit | 52 |
+
+- **Diffs:** 62,867 (PR, commit) diffs, 49,221 rebuilt; 33,826 PRs have at least one. Dropped diffs and
+  PRs by reason are in `hunks_steps.json` (PRs by the reason of their first failed diff).
+- **Agreement:** of the 166,209 matched comments, the rebuilt hunk starts where GitHub's does for 161,014
+  (96.9%) and its lines are identical for 157,319 (94.7%).
+- Once a diff is rebuilt, the comment's file or line is missing for only 814 comments (0.5%).
+- **Patches that do not fit** (3,049 comments) are histories that do not add up, such as the same patch
+  applied twice (a commit missing or repeated in AIDev). On 300 PRs with such failures, the line checks
+  drop 8 of 680 diffs the looser first version rebuilt, and never the other way round.
+- **Text disagreements** (300 sampled): 46% are line order inside one rewritten block, 27% other
+  alignment differences, 17% a GitHub hunk longer than the rebuilt one; the matched hunk is still the
+  one holding the commented line.
+
+### Hand check (PRF-90): pending a team member
+
+`hunks_check_sheet.md` holds 50 PRs drawn with the seed (`ORDER BY hash(pr_id + SEED)`, one matched
+top-level comment each), with the comment's own hunk (what GitHub showed the reviewer) next to the
+rebuilt hunk it was matched to, a GitHub link and boxes to tick.
+
+- **First pass by Claude Code, not yet a hand check:** 49 of the 50 rebuilt hunks are identical to the
+  comment's own hunk (both automatic checks true). The other (PR 3133214926,
+  `.github/workflows/build.yml`) was read line by line: same file, same start, and it holds the commented
+  line; its lines are ordered differently inside a large rewritten block. So the first pass finds 0 wrong
+  matches in 50 (95% Wilson interval 0% to 7.1%).
+- **To do:** a team member ticks the 50 verdicts in the sheet and records here the count of right and
+  wrong hunks. Until then criterion 3 of PRF-90 is open.
+- The sample measures how often a match is right (precision). How many comments are matched comes from
+  the counts above, by reason.
+
+### Limits
+
+- **Merges from main** drop the most (26,973 comments): their patches mix in base-branch changes, so the
+  diff at or after one is not rebuilt.
+- **Renamed files** are dropped: `pr_commit_details` has no previous file name.
+- **Trailing context** past the last line a patch showed has unknown text, and while no patch has
+  reached the file's end, up to 3 such lines are added; start lines are unaffected.
+- **Line order in big rewrites:** inside one change block, removals are listed before additions; git may
+  interleave them, so `text_agrees` can be false for the right hunk (5.3% of matches).
+- **Context text** is known only for base lines some patch showed; others are kept with unknown text.
 
 ## History features
 
