@@ -79,6 +79,8 @@ class InterimPaths:
     commits: Path
     commits_steps: Path
     commits_check: Path
+    review_heads: Path
+    review_heads_steps: Path
     commit_details: Path
     commit_details_steps: Path
     duckdb_temp: Path
@@ -150,6 +152,8 @@ def interim_paths(data_dir: Path) -> InterimPaths:
         commits=interim / "commits.parquet",
         commits_steps=interim / "commits_steps.json",
         commits_check=interim / "commits_check.json",
+        review_heads=interim / "review_heads.parquet",
+        review_heads_steps=interim / "review_heads_steps.json",
         commit_details=interim / "pr_commit_details.parquet",
         commit_details_steps=interim / "pr_commit_details_steps.json",
         duckdb_temp=interim / ".duckdb_tmp",
