@@ -1,0 +1,15 @@
+id,pr_id,user,user_type,state,submitted_at,body
+601,6,erin,User,CHANGES_REQUESTED,2025-06-06T09:30:00Z,please fix the edge case
+602,6,erin,User,COMMENTED,2025-06-06T10:00:00Z,same second as a dated event
+603,6,erin,User,COMMENTED,2025-06-06T10:30:00Z,
+604,6,frank,User,COMMENTED,2025-06-06T10:45:00Z,no reviewed event in its window
+605,6,erin,User,COMMENTED,2025-06-06T11:10:00Z,three reviews
+606,6,frank,User,COMMENTED,2025-06-06T11:20:00Z,two reviewed events
+607,6,erin,User,COMMENTED,2025-06-06T11:30:00Z,in one window
+608,6,erin,User,APPROVED,2025-06-06T12:30:00Z,looks good
+501,5,carol,User,APPROVED,2025-06-05T09:00:00Z,PR outside the base table
+701,7,erin,User,COMMENTED,2025-06-07T09:30:00Z,paired head is pushed only after 10:00
+702,7,erin,User,COMMENTED,2025-06-07T10:30:00Z,two reviews
+703,7,frank,User,COMMENTED,2025-06-07T10:30:00Z,at the same second
+704,7,erin,User,COMMENTED,2025-06-07T11:30:00Z,one review for two reviewed events
+705,7,erin,User,COMMENTED,2025-06-07T12:30:00Z,the only later reviewed event is after the cutoff

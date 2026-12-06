@@ -89,8 +89,10 @@ covers only a small, outdated share of PRs; take task kind from the PR title and
    return nothing. For a reproducible sample of filtered rows use `ORDER BY hash(<id> + SEED) LIMIT n`.
 14. **Review comments have no `pr_id`.** Join `pr_review_comments.pull_request_review_id = pr_reviews.id`
    (all 291,248 rows join), then `pr_reviews.pr_id`. `pr_reviews` has no commit id either: the head a
-   review saw is only in the undated `reviewed` event, which is not linked to the review (PRF-106 links
-   them). Placed by `submitted_at` alone, about half of reviews have an ambiguous commit.
+   review saw is only in the undated `reviewed` event, which has no review id. `core.commits` links them
+   by order (`review_heads`, 66.4% matched, reasons for the rest in `core/README.md`); reply-only reviews
+   have no `reviewed` event. Placed by `submitted_at` alone, about half of reviews have an ambiguous
+   commit; with the head where matched, a quarter.
 15. **Comment lines come from the `diff_hunk` header.** Review comments have no file line columns:
    `position` and `original_position` count lines inside the diff. Take file lines from the
    `@@ -a,b +c,d @@` header of `diff_hunk`. Use `original_commit_id` (the head when the comment was

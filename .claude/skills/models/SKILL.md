@@ -214,7 +214,9 @@ Built only on a finished core, on the 314 already-mined repositories.
   Decide per label whether to drop ambiguous pairs and report how many. A reply's `original_commit_id`
   is its thread's first commit, not the head when the reply was written. Order check: 97.8% agreement on
   top-level review comments that are not ambiguous (`core/README.md`). `pr_reviews` rows have no commit
-  id; linking them to the undated `reviewed` timeline events is PRF-106, in `core/`, not a private copy.
+  id: use `core.commits.review_states` or the `review_heads` view, which places the 66.4% of reviews
+  matched to their `reviewed` event by head position and the rest by `submitted_at`. Report how many
+  reviews a label places by each.
 - Use the splits from `core.splits` (`time_split`, `repository_split`, `agent_splits`) and join your rows to
   their PR ids; pass `split.name` to `core.tracking`. Time validation and test each cover only about 17
   days at the end of the data, so a label with an observation window is censored most in test; Google

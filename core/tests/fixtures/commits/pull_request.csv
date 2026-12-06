@@ -4,3 +4,5 @@ id,number,repo_id,agent,user_id,user,title,body,state,created_at,closed_at,merge
 3,13,100,Claude_Code,9,bob,timeline misses a commit,,open,2025-06-03T08:00:00Z,,
 4,14,100,Devin,10,devin-ai-integration[bot],no commits,,open,2025-06-04T08:00:00Z,,
 5,15,100,Cursor,11,carol,force-pushed so not in the base table,,open,2025-06-05T08:00:00Z,,
+6,16,100,Copilot,7,Copilot,reviews linked to their head commits,,open,2025-06-06T08:00:00Z,,
+7,17,100,Copilot,7,Copilot,reviews that cannot be linked,,open,2025-06-07T08:00:00Z,,

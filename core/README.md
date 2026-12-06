@@ -168,9 +168,11 @@ came after a review or comment.
 uv run python -m core.commits      # after core.base_table
 ```
 
-It writes `DATA_DIR/interim/commits.parquet`, the step counts in `commits_steps.json` and the order
-check in `commits_check.json` (paths from `core.config.interim_paths`). `core.commits.register(con, path)`
-adds the view `commits` and the SQL macro `commit_state`.
+It writes `DATA_DIR/interim/commits.parquet`, the step counts in `commits_steps.json`, each review's
+head commit in `review_heads.parquet` with its match counts in `review_heads_steps.json`, and the order
+check in `commits_check.json` (paths from `core.config.interim_paths`).
+`core.commits.register(con, commits_path, review_heads_path)` adds the views `commits` and
+`review_heads` and the SQL macro `commit_state`.
 
 ### Columns
 
@@ -230,13 +232,62 @@ Ambiguous cases (all base-table PRs with commits):
 | event kind | events | events with an ambiguous commit | (event, commit) pairs | ambiguous pairs |
 |---|---:|---:|---:|---:|
 | review (`pr_reviews.submitted_at`) | 374,192 | 190,610 (50.9%) | 3,979,697 | 640,542 |
+| review (head commit where matched, else `submitted_at`) | 374,192 | 94,535 (25.3%) | 3,979,697 | 330,878 |
 | review comment (`created_at`) | 229,585 | 120,986 (52.7%) | 2,832,163 | 389,114 |
 | PR comment (`pr_comments.created_at`) | 509,384 | 1,665 (0.3%) | 4,465,731 | 24,814 |
+
+Events of PRs with no commit are not counted (for reviews, 374,192 of the 374,452 in `review_heads`).
 
 PR comments are themselves dated `commented` events in the timeline, so they split commits almost
 exactly. Reviews and review comments are not (`reviewed` events are undated), so about half of them have
 a commit that could be on either side. Labels can drop ambiguous pairs, or use the commit id: review
-comments carry `original_commit_id` (the head when the comment was written).
+comments carry `original_commit_id` (the head when the comment was written), and matched reviews their
+head commit (below), which halves the ambiguous reviews.
+
+### Reviews linked to their head commits
+
+`pr_reviews` has no commit id. The timeline's `reviewed` events carry the head sha the review saw
+(`commit_id`), but no date, review id, actor or body (all 379,286 rows), so no key joins the two. They are
+linked by order: the dated timeline events split a PR's timeline into windows, a review falls in the
+window of its `submitted_at`, and within one window the reviews (by `submitted_at`, then id) and the
+`reviewed` events (by row) are paired in order when their counts are equal. A gap in a PR's timeline
+row numbers is a dated event dropped by the data cutoff, so the rows after it (undated `reviewed` events
+included) are left out rather than merged into the last window before the cutoff. `review_states(con,
+review_id)` then places a matched review by its head's position (never ambiguous) and any other review by
+`submitted_at`; in SQL, `commit_state(time_after, time_before, position, submitted_at, head_position)`
+over the `review_heads` view.
+
+`review_heads.parquet`: one row per review of a base-table PR, with `review_id`, `pr_id`,
+`submitted_at`, `head_sha`, `head_position` (null when the head is not among the PR's commits) and
+`match`:
+
+| `match` | reviews | why |
+|---|---:|---|
+| `matched` | 248,713 (66.4%) | paired with the `reviewed` event in the same window, in order |
+| `reply_only` | 67,827 | the review only replies to existing threads: GitHub lists no `reviewed` event for it |
+| `more_reviews_than_events_in_window` | 42,881 | the window has more reviews than events, so the pairs are not known |
+| `no_reviewed_event_in_window` | 9,770 | no `reviewed` event between the dated events around `submitted_at` |
+| `head_pushed_after_review` | 2,847 | the paired head lies after a dated event later than `submitted_at`: the pair contradicts the order |
+| `same_time_as_a_dated_event` | 1,156 | `submitted_at` equals a dated event's time, so the window is not known |
+| `more_events_than_reviews_in_window` | 806 | more events than reviews, so the pairs are not known |
+| `same_time_as_another_review` | 452 | another review in the window has the same `submitted_at`, so their order is not known |
+| all | 374,452 | |
+
+Only `matched` rows carry `head_sha` and `head_position`.
+
+Most unmatched reviews that are not reply-only are bodiless `COMMENTED` reviews with no inline comment,
+which GitHub often lists without a `reviewed` event of their own. 541 matched heads are not among the
+PR's commits (rebased or squashed away, or past the 250-commit limit); those reviews fall back to
+`submitted_at`.
+
+**Check.** On the 76,469 matched reviews with top-level inline comments, the head is every comment's
+`original_commit_id` for 75,734 (99.0%; `review_head_vs_comment_commit` in `commits_check.json`).
+
+**Commits pushed before the review but after its head.** For 2,500 matched reviews, a commit after the
+head lies before a dated event at or before `submitted_at`: GitHub records the head a review was started
+on, so a review drafted before a push and submitted after it keeps the older head. Placed by position,
+that commit counts as after the review although it could not respond to it. A label that needs
+"commits made in response" can also require `time_after >= submitted_at` and report how many it drops.
 
 ### Order check against review comments
 
