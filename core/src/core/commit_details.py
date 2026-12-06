@@ -1,10 +1,11 @@
 """The cut of `pr_commit_details`: per-file patches of the reviewed PRs only, in one small local file.
 
-Hot-spots and AI-comment actionability need per-file patches, but the AIDev file is 12.4 GB, mostly
-`patch`. This step keeps `KEPT_COLUMNS` for the base-table PRs (force-pushed ones included, flagged in the
-base table) that have at least one inline review comment from a human or an AI reviewer
-(`core.accounts`). DuckDB streams the file from disk to the output, so it is never loaded whole into
-memory. Rows whose patch is missing (very large or license-masked files) are kept and counted.
+The correction corpus, the forecast's file level and the AI-review signal need per-file patches, but the
+AIDev file is 12.4 GB, mostly `patch`. This step keeps `KEPT_COLUMNS` for the base-table PRs
+(force-pushed ones included, flagged in the base table) that have at least one inline review comment from
+a human or an AI reviewer (`core.accounts`). DuckDB streams the file from disk to the output, so it is
+never loaded whole into memory. Rows whose patch is missing (very large or license-masked files) are kept
+and counted.
 
 Run it after the base table: `uv run python -m core.commit_details`.
 """

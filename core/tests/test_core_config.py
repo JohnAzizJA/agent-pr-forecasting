@@ -71,8 +71,8 @@ def test_environment_overrides_env_file(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_model_paths_are_under_the_model_outputs() -> None:
-    paths = config.model_paths("rework")
-    assert paths.outputs == config.REPO_ROOT / "models" / "rework" / "outputs"
+    paths = config.model_paths("forecast")
+    assert paths.outputs == config.REPO_ROOT / "models" / "forecast" / "outputs"
     assert paths.metrics == paths.outputs / "eval" / "metrics.json"
 
 

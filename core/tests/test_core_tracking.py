@@ -29,13 +29,13 @@ def finished_run(store: config.MlflowStore, run_id: str) -> mlflow.entities.Run:
 
 def test_run_is_tagged_and_logged_in_the_model_experiment(store: config.MlflowStore) -> None:
     with tracking.start_run(
-        "rework", "PRF-52-baseline", split="time", params={"seed": 42}, store=store
+        "forecast", "PRF-52-baseline", split="time", params={"seed": 42}, store=store
     ) as active:
         tracking.log_metrics({"pr_auc": 0.31})
 
     run = finished_run(store, active.info.run_id)
     experiment = client(store).get_experiment(run.info.experiment_id)
-    assert experiment.name == "rework"
+    assert experiment.name == "forecast"
     assert experiment.artifact_location.startswith(store.artifact_root)
     assert run.info.run_name == "PRF-52-baseline"
     assert run.data.tags[tracking.TAG_STORY] == "PRF-52"
@@ -49,9 +49,9 @@ def test_run_is_tagged_and_logged_in_the_model_experiment(store: config.MlflowSt
 
 
 def test_runs_of_one_model_share_one_experiment(store: config.MlflowStore) -> None:
-    with tracking.start_run("rework", "PRF-52-first", split="time", store=store) as first:
+    with tracking.start_run("forecast", "PRF-52-first", split="time", store=store) as first:
         pass
-    with tracking.start_run("rework", "PRF-52-second", split="time", store=store) as second:
+    with tracking.start_run("forecast", "PRF-52-second", split="time", store=store) as second:
         pass
     assert first.info.experiment_id == second.info.experiment_id
 
@@ -69,7 +69,7 @@ def test_data_revision_can_name_other_data(store: config.MlflowStore) -> None:
 )
 def test_bad_run_name_fails(store: config.MlflowStore, run_name: str) -> None:
     with pytest.raises(tracking.TrackingError, match="PRF-<number>-<short-name>"):
-        with tracking.start_run("rework", run_name, split="time", store=store):
+        with tracking.start_run("forecast", run_name, split="time", store=store):
             pass
 
 
@@ -81,13 +81,13 @@ def test_unknown_model_fails(store: config.MlflowStore) -> None:
 
 def test_empty_split_fails(store: config.MlflowStore) -> None:
     with pytest.raises(tracking.TrackingError, match="split is empty"):
-        with tracking.start_run("rework", "PRF-52-no-split", split=" ", store=store):
+        with tracking.start_run("forecast", "PRF-52-no-split", split=" ", store=store):
             pass
 
 
 def test_failed_run_is_marked_failed(store: config.MlflowStore) -> None:
     with pytest.raises(ValueError):
-        with tracking.start_run("rework", "PRF-52-crash", split="time", store=store) as active:
+        with tracking.start_run("forecast", "PRF-52-crash", split="time", store=store) as active:
             raise ValueError("training broke")
     assert finished_run(store, active.info.run_id).info.status == "FAILED"
 

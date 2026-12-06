@@ -92,8 +92,7 @@ data/                 local data, gitignored
 ```
 
 Modules and folders named in these files that do not exist yet are the planned layout; the stories that
-need them create them. `models/hotspots/` and `models/rework/` are empty scaffolds superseded by
-`models/forecast/`; PRF-35 removes them.
+need them create them.
 
 ## Rules, skills and agents
 

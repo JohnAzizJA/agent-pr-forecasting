@@ -406,7 +406,8 @@ con = aidev.connect(tables=history.TABLES)
 # The model creates three inputs in `con`:
 #   prs(pr_id, as_of)         its PRs and prediction moment (as_of NULL = the PR's created_at)
 #   files(pr_id, filename)    the files of each PR it scores (at PR open: the first commit's files)
-#   rework(pr_id, reworked)   optional: the rework label, for the earlier rework rate
+#   rework(pr_id, reworked)   optional: a PR-level outcome label (the forecast's whether label),
+#                             for the earlier outcome rate; the names predate the forecast
 coverage = history.build(con, "prs", "files", "rework")
 ```
 

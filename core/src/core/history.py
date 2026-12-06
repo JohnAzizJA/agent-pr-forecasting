@@ -1,11 +1,12 @@
 """History features: what earlier agent PRs of the same repository did to the files a PR touches.
 
-Computed with DuckDB over the `core.aidev` views, AIDev only (no mining), so hot-spots, rework and
-AI-comment actionability share one definition:
+Computed with DuckDB over the `core.aidev` views, AIDev only (no mining), so the correction forecast
+and the AI-review signal share one definition:
 - per PR and file: how many earlier PRs of the repository changed the file (`earlier_changes`) and how
   many human inline review comments those PRs drew on it (`earlier_human_comments`);
 - per PR: the number of earlier PRs, the file counts summed and maxed over the PR's files, and the
-  repository's earlier rework rate, from rework labels the caller passes in (the rework model's label).
+  repository's earlier outcome rate, from a PR-level label the caller passes in (the `rework` argument,
+  named before the forecast replaced the rework model; the forecast passes its whether label).
 
 No peeking. Each model passes its own prediction moment `as_of` per PR (default: the PR's `created_at`).
 Only PRs created strictly before the PR's own `created_at`, and before `as_of`, count as earlier. Comments

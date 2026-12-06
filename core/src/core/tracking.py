@@ -87,7 +87,7 @@ def story_of(run_name: str) -> str:
     match = RUN_NAME.match(run_name)
     if match is None:
         raise TrackingError(
-            f"Run name {run_name!r} must be PRF-<number>-<short-name>, e.g. PRF-28-hotspot-labels."
+            f"Run name {run_name!r} must be PRF-<number>-<short-name>, e.g. PRF-36-forecast-labels."
         )
     return match.group(1)
 
