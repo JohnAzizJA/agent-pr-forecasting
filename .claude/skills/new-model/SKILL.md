@@ -6,7 +6,7 @@ argument-hint: "[snake_case_name]"
 
 Create the model `$ARGUMENTS`.
 
-1. The name must be snake_case (for example `hotspots`, `ai_comments`). If it is not, propose one and wait.
+1. The name must be snake_case (for example `forecast`, `ai_comments`). If it is not, propose one and wait.
 2. Check `git branch --show-current`: you should be on the model's feature branch or a story branch from
    it. If not, stop and tell the user.
 3. Run `uv run python scripts/new_model.py <name>` from the repository root. Never create or rearrange

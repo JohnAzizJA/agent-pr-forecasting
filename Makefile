@@ -15,7 +15,7 @@ format:  ## Format and auto-fix
 test:  ## Run all tests
 	uv run pytest
 
-new-model:  ## Create a model folder: make new-model NAME=hotspots
+new-model:  ## Create a model folder: make new-model NAME=forecast
 	uv run python scripts/new_model.py $(NAME)
 
 .PHONY: help install lint format test new-model

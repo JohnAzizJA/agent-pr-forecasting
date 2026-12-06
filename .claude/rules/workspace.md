@@ -43,7 +43,7 @@ Every model writes the same files, at paths from `core.config`:
 - AIDev comes from one source for everyone: `hao-li/AIDev` (v5) at the commit pinned in `AIDEV_REVISION`.
   Never switch the repo or the revision in one place only. Model code reads AIDev through `core/`.
 - Local data lives under `data/`: `data/raw/` (downloaded tables), `data/mined/` (mining output),
-  `data/interim/` (anything else). It is gitignored.
+  `data/interim/` (anything else, including the correction corpus). It is gitignored.
 - One random seed, `core.config.SEED`, used everywhere.
 
 ## Notebooks
@@ -61,6 +61,7 @@ Every model writes the same files, at paths from `core.config`:
   pytest. Run them from their own folder as their README says.
 
 ## Code that is not a model
-- `core/` and `models/*` are the uv workspace members. `companion/` and `app/backend/` become members, with
-  the same `src/` and `tests/` layout, when their first story creates them.
+- `core/` and `models/*` are the uv workspace members. `kit/`, `research/`, `companion/` and
+  `app/backend/` become members, with the same `src/` and `tests/` layout, when their first story creates
+  them (add them to the root `pyproject.toml` workspace list and `testpaths` in the same change).
 - `app/frontend/` uses one package manager, and its lockfile is committed.

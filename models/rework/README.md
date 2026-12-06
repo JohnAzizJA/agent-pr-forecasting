@@ -1,7 +1,7 @@
 # rework
 
-What this model predicts, in one or two sentences. Its unit, prediction moment and label are defined in
-`.claude/skills/models/SKILL.md`.
+**Superseded.** Rework risk merged into the correction forecast (`models/forecast/`, PR level) in the
+plan of 2026-12-06. This empty scaffold is removed by PRF-35; do not add code here.
 
 ## Run
 ```

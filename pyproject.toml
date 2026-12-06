@@ -1,5 +1,5 @@
 # Workspace root. It holds no code: core/ and each models/<name>/ are the members.
-# Add companion and app/backend to members when their first story creates them.
+# Add kit, research, companion and app/backend to members (and testpaths) when their first story creates them.
 
 [tool.uv]
 required-version = ">=0.11"
