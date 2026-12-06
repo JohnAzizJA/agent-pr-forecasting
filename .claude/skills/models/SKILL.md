@@ -92,7 +92,8 @@ data before relying on them, and record the check in the README of the part that
 - **Recurrence first** (`recurrence.py`): Test A (share of corrections with a similar earlier one in
   another PR of the repository; feasibility 21.8%) and Test B (corrections after T matching one before T,
   vs a shuffled-repository control; feasibility 17.2% vs 0.5%, 25.0% with 100+ earlier corrections), at
-  `SIM_THRESHOLD = 0.4` (cosine, to confirm with a 50-pair hand check).
+  `core.config.EMBEDDING_SIMILARITY_THRESHOLD` = 0.4 (cosine over `core.embeddings` vectors, to confirm
+  with a 50-pair hand check).
 - **Groups** (`groups.py`): agglomerative clustering of embeddings, then split by file area (top directory
   or file type; PR-level corrections get area `*`). Deterministic for a fixed seed and input.
 - **Selection** (`select.py`): keep a group spanning `MIN_PRS = 3` PRs, or `MIN_PRS_MULTI = 2` PRs from
