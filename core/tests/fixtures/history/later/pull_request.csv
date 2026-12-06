@@ -1,0 +1,3 @@
+id,number,repo_id,agent,user_id,user,title,body,state,created_at,closed_at,merged_at
+6,6,100,Codex,2,alice,opened later,,closed,2026-03-01T00:00:00Z,2026-03-05T00:00:00Z,
+7,7,100,Codex,2,alice,opened at the same second as PR 4,,closed,2026-02-01T00:00:00Z,2026-02-01T00:00:00Z,

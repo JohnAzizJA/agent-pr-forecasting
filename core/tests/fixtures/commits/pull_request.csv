@@ -1,0 +1,6 @@
+id,number,repo_id,agent,user_id,user,title,body,state,created_at,closed_at,merged_at
+1,11,100,Copilot,7,Copilot,review between two commits,,open,2025-06-01T08:00:00Z,,
+2,12,100,OpenAI_Codex,8,alice,merges from main,,open,2025-06-02T08:00:00Z,,
+3,13,100,Claude_Code,9,bob,timeline misses a commit,,open,2025-06-03T08:00:00Z,,
+4,14,100,Devin,10,devin-ai-integration[bot],no commits,,open,2025-06-04T08:00:00Z,,
+5,15,100,Cursor,11,carol,force-pushed so not in the base table,,open,2025-06-05T08:00:00Z,,

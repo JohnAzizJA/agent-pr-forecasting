@@ -1,0 +1,441 @@
+# core
+
+Shared code for every model: AIDev access (`aidev`), settings (`config`), account groups (`accounts`),
+the base table (`base_table`), repository history features (`history`), the prediction contract
+(`prediction`), commit order (`commits`), cumulative diffs and comment hunks (`hunks`), metrics and
+experiment tracking.
+Models import from here and never from each other.
+## Base table
+
+One row per agent PR in AIDev-pop: the rows every model starts from. Each model joins the detail tables
+it needs only for these PRs.
+
+```
+uv run python -m core.base_table
+```
+
+It writes `DATA_DIR/interim/base_prs.parquet` and the step counts to `base_prs_steps.json` next to it
+(paths from `core.config.interim_paths`). Read it in DuckDB with `core.base_table.register(con, path)`,
+which adds the view `base_prs`.
+
+### Columns
+
+| column | source |
+|---|---|
+| `pr_id`, `agent`, `author`, `created_at`, `merged_at`, `closed_at`, `state` | `pull_request` (`author` is `pull_request.user`) |
+| `repo_id`, `repository` | `pull_request.repo_id`, `repository.full_name` |
+| `n_commits` | distinct commits of the PR in `pr_commits` |
+| `files_changed` | distinct file names of the PR in `pr_commit_details` |
+| `additions`, `deletions` | each commit's `commit_stats_additions` / `commit_stats_deletions`, summed over the PR's commits |
+| `size_complete` | every commit in `pr_commits` has rows in `pr_commit_details` |
+| `force_pushed` | the PR has a `head_ref_force_pushed` event in the uncut `pr_timeline`, at any date |
+
+The saved file keeps force-pushed PRs with `force_pushed = true`; `register()` leaves them out unless
+called with `include_force_pushed=True`.
+
+**These columns describe the PR at the v5 snapshot, not when it was opened.** `n_commits`, size, `state`,
+`merged_at` and `closed_at` include everything that happened later, such as commits pushed after review.
+Use them for labels and for choosing rows, never as PR-open features: a model that needs size at open
+builds it from the PR's first commit(s) in its own features step.
+
+### Size: source and caveats
+
+`pull_request` has no size columns (checked with `DESCRIBE` at the pin), so size comes from
+`pr_commit_details`, reading only `pr_id`, `sha`, `filename` and the two commit totals, never `patch`.
+
+- **Lines are counted per commit.** `additions` and `deletions` add up every commit's totals, so a line
+  changed in several commits of the PR is counted once per commit. They measure the work in the commits,
+  not the PR's final diff, and are larger than GitHub's PR diff when a PR rewrites its own lines. Merge
+  commits (about 129k of the 1.72M `pr_commits` rows have a message starting with "Merge") can add lines
+  from the base branch. The largest PRs reach millions of lines (median 116 added, 99th percentile
+  about 77k, maximum 58.8M), so use logs or ranks, not raw values.
+- **Commit totals, not file rows.** The per-file `additions` and `deletions` are missing on 102,648 commits'
+  file rows and a commit's file list stops at 300 files (10,333 commits stop exactly there), while
+  `commit_stats_*` is always set. `files_changed` still counts only the listed files.
+- **At most 30 commits per PR have details.** 6,101 PRs have more than 30 commits; their size covers only
+  30 of them and `size_complete` is false (350,131 commits missing in total). Filter on `size_complete`
+  where size matters.
+- **At most 250 commits per PR are listed** in `pr_commits` (671 PRs reach it), so `n_commits` stops at 250.
+- 1,558 PRs have no commits at all: `n_commits` is 0 and size is null.
+- **Commits have no dates,** so the cutoff cannot reach them: `n_commits` and size can include commits
+  pushed after 2026-03-31 to PRs created before it.
+
+### Filtering steps (measured at the pin)
+
+| step | rows | dropped | reason |
+|---|---:|---:|---|
+| AIDev-pop `pull_request` | 361,296 | | all agent PRs in the pinned v5 file |
+| created on or before 2026-03-31 | 361,296 | 0 | the data cutoff; no PR in v5 is created after it |
+| with a known repository | 361,296 | 0 | every `repo_id` is in `repository` |
+| not force-pushed (default) | 316,049 | 45,247 | a force push breaks the commit order |
+
+Against the proposal: 361k PRs, 25.4k repositories (25,402), the agent counts (Claude Code 172,597,
+Copilot 98,384, Codex 62,731, Cursor 12,908, Devin 11,219, Jules 3,457) and about 247k merged (246,777)
+all match. **Force-pushed PRs do not:** the proposal says about 3%, but in v5 they are 12.5% (45,247). The
+share grew over time, from about 5% of PRs created in mid-2025 to 16% in March 2026, and differs by
+agent: Claude Code 20.0%, Cursor 8.0%, Codex 6.0%, Copilot 5.4%, Devin 4.6%, Jules 3.4%. The 3% matches
+the earlier, smaller AIDev releases, not v5. 1,267 of them were force-pushed only after the cutoff; they
+are flagged too, because their commits come from the later snapshot. Leaving them out removes a fifth of
+Claude Code's PRs, so the default changes the agent mix (24,297 repositories and 214,671 merged PRs
+remain).
+
+`merged_at` and `closed_at` are as of the v5 snapshot: 1,793 PRs were merged and 3,135 closed after the
+cutoff, although every PR was created before it.
+
+## Splits
+
+Every model evaluates on the splits in `core.splits` and makes none of its own. They use only `pr_id`,
+`repo_id`, `agent` and `created_at`, never a label or flag, and cover all 361,296 base-table PRs,
+force-pushed ones too. A model joins its own rows (files, hunks, comments) to the PR ids of each part, so
+all rows of one PR are on the same side.
+
+```python
+from core import splits
+from core.config import interim_paths, load_settings
+
+prs = splits.load_base_prs(interim_paths(load_settings().data_dir).base_table)
+time = splits.time_split(prs)  # time.train / .validation / .test: sets of pr_id
+repository = splits.repository_split(prs)  # repository.frame(): pr_id, part, for joins
+for agent in splits.agent_splits(prs):  # agent.name is "agent:<agent>"; pass it to core.tracking
+    print(agent.name, len(agent.test))
+```
+
+Always compute splits on all base-table PRs as above and join your rows to them, so every model reports
+the same split sizes. The repository split is also stable on subsets: each repository's part depends only
+on its own id, so calling it on fewer PRs gives those PRs the same parts. The agent split
+tests a new agent, not time order: train holds other agents' PRs created after many of the held-out
+agent's test PRs.
+
+| split | train | validation | test |
+|---|---|---|---|
+| `time` | created before 2026-02-26 | 2026-02-26 to 2026-03-14 | from 2026-03-15 |
+| `repository` | about 65% of repositories | about 15% of repositories | about 20% of repositories |
+| `agent:<agent>` | other agents, before 2026-03-15 | other agents, from 2026-03-15 | the held-out agent |
+
+The two dates are fixed in `core.config` (`TIME_SPLIT_VALIDATION_START`, `TIME_SPLIT_TEST_START`): the
+day boundaries closest to the 70% and 85% points of `created_at`. `splits.time_cutoffs()` recomputes those
+points to show drift but never moves the dates. Each repository's part comes from SHA-256 of
+`"{SEED}:{repo_id}"` mapped to [0, 1): below 0.20 test, below 0.35 validation, the rest train
+(`REPOSITORY_SPLIT_*_SHARE` in `core.config`). So the repository split is the same on any machine, in any
+row order and on any subset of PRs, and its shares are close to, not exactly, 65 / 15 / 20%.
+
+### Sizes (measured at the pin)
+
+`uv run python -m core.splits` writes these to `DATA_DIR/interim/splits_summary.json`, with first and last
+`created_at` and PRs per agent for every part.
+
+| split | train | validation | test |
+|---|---:|---:|---:|
+| `time` | 253,914 (70.3%) | 52,003 (14.4%) | 55,379 (15.3%) |
+| `repository` (repositories) | 16,486 (64.9%) | 3,882 (15.3%) | 5,034 (19.8%) |
+| `repository` (PRs) | 225,586 (62.4%) | 72,147 (20.0%) | 63,563 (17.6%) |
+| `agent:Claude_Code` | 171,886 | 16,813 | 172,597 |
+| `agent:Copilot` | 215,671 | 47,241 | 98,384 |
+| `agent:Cursor` | 294,432 | 53,956 | 12,908 |
+| `agent:Devin` | 295,143 | 54,934 | 11,219 |
+| `agent:Google_Jules` | 302,521 | 55,318 | 3,457 |
+| `agent:OpenAI_Codex` | 249,932 | 48,633 | 62,731 |
+
+PRs per agent in each part of the time split:
+
+| agent | train | validation | test |
+|---|---:|---:|---:|
+| Claude_Code | 101,913 | 32,118 | 38,566 |
+| Copilot | 79,940 | 10,306 | 8,138 |
+| OpenAI_Codex | 48,547 | 7,438 | 6,746 |
+| Cursor | 9,960 | 1,525 | 1,423 |
+| Devin | 10,180 | 594 | 445 |
+| Google_Jules | 3,374 | 22 | 61 |
+
+### What to watch for
+
+- **Short, recent test windows.** PR volume grows steeply (99,130 PRs in March 2026 alone), so validation
+  and test each cover only about 17 days. Test PRs had at most 17 days before the data ends to be
+  reviewed, reworked or merged: a label with an observation window must account for this.
+- **Agents shift over time.** Claude Code is 40% of time-train but 70% of time-test; Google Jules has 22
+  validation and 61 test PRs, too few for a per-agent number on the time split.
+- **Repository sizes vary.** The repository split holds out 19.8% / 15.3% of repositories, but its PR
+  shares are 62.4 / 20.0 / 17.6%: the largest repository (13,461 PRs) is in validation.
+- **Claude Code's agent split** leaves 16,813 validation PRs (4.7%), since the other agents have few PRs
+  after 2026-03-15.
+
+## Commit order
+
+Every commit of every base-table PR, in order, with time bounds, and a helper that says which commits
+came after a review or comment.
+
+```
+uv run python -m core.commits      # after core.base_table
+```
+
+It writes `DATA_DIR/interim/commits.parquet`, the step counts in `commits_steps.json` and the order
+check in `commits_check.json` (paths from `core.config.interim_paths`). `core.commits.register(con, path)`
+adds the view `commits` and the SQL macro `commit_state`.
+
+### Columns
+
+| column | meaning |
+|---|---|
+| `pr_id`, `sha` | one row per commit of the PR |
+| `position` | 1 for the first commit, in the order below |
+| `time_after` | time of the last dated timeline event before the commit (null if none) |
+| `time_before` | time of the next dated timeline event after it (null if none) |
+| `merge_from_main` | the first line of the message merges `main`, `master`, `develop`, `development`, `dev` or `trunk` into the branch (also via `origin/` or `upstream/`) |
+| `order_source` | `timeline` or `pr_commits` |
+
+### Where order and time come from
+
+**AIDev has no commit times.** `pr_commits` and `pr_commit_details` have no date column, and all 1.72M
+`committed` events in `pr_timeline` have an empty `created_at` (checked on the raw file; `reviewed`
+events are undated too). Every other timeline event is dated, and the timeline is in time order in
+99.96% of PRs (311,177 of 311,292), so a commit's time lies between the dated events around it:
+`time_after` and `time_before`. 576,767 of 1,421,378 commits have a `time_after` (most first commits come
+before any dated event), 1,376,840 have a `time_before`, and 554,009 have both; the window is a median of
+21 minutes wide (p75 5 hours, p90 60 hours). GitHub places a commit in the timeline by its commit date,
+not when it was pushed.
+
+The order is the row order of the `committed` events when they list every commit of the PR in
+`pr_commits`, otherwise the row order of `pr_commits`, with no time bounds. Where both list every commit,
+the two orders are identical in all 314,645 PRs.
+
+| step | PRs | dropped | reason |
+|---|---:|---:|---|
+| base-table PRs (force-pushed left out) | 316,049 | | `core.base_table` |
+| with commits | 315,012 | 1,037 | no commit in `pr_commits` or the timeline: order cannot be recovered |
+
+Order source: `timeline` 314,792 PRs, `pr_commits` 220. With `timeline`, a PR can have commits that
+`pr_commits` lacks (3,606 commits in 401 PRs, mostly past its 250-commit limit); they have no rows in
+`pr_commit_details` either. 115 PRs have a timeline out of time order, which gives 1,691 commits a
+`time_after` later than their `time_before`; the helper still calls them before or after.
+
+71,346 commits in 35,137 PRs are flagged `merge_from_main`. The rule reads only the message, since the
+PR's base branch is not in AIDev. It flags `Merge pull request #N from owner/main` (1,867 commits, usually
+a sync from upstream), and can misfire on "Merge dev to main" (the other direction) or "merge" used as a
+plain verb ("Merge duplicate main functions"); about 30 unusual flagged messages read by hand were nearly
+all real merges from main. Merges of other branches (`v3`, `next`, feature branches) and a bare "merge"
+are not flagged.
+
+### Commits after a review or comment
+
+`commit_states(con, pr_id, at=..., commit_id=...)` (and the macro `commit_state` for bulk SQL) marks each
+commit of the PR against an event:
+
+- with a `commit_id` found in the PR: **after** if its position is later than that commit's, otherwise
+  **before**; never ambiguous;
+- otherwise with the event's time `at`: **after** when `time_after >= at`, **before** when
+  `time_before <= at`, and **ambiguous** when the commit's window contains `at`.
+
+Ambiguous cases (all base-table PRs with commits):
+
+| event kind | events | events with an ambiguous commit | (event, commit) pairs | ambiguous pairs |
+|---|---:|---:|---:|---:|
+| review (`pr_reviews.submitted_at`) | 374,192 | 190,610 (50.9%) | 3,979,697 | 640,542 |
+| review comment (`created_at`) | 229,585 | 120,986 (52.7%) | 2,832,163 | 389,114 |
+| PR comment (`pr_comments.created_at`) | 509,384 | 1,665 (0.3%) | 4,465,731 | 24,814 |
+
+PR comments are themselves dated `commented` events in the timeline, so they split commits almost
+exactly. Reviews and review comments are not (`reviewed` events are undated), so about half of them have
+a commit that could be on either side. Labels can drop ambiguous pairs, or use the commit id: review
+comments carry `original_commit_id` (the head when the comment was written).
+
+### Order check against review comments
+
+For each review comment, the head implied by the order is the last commit **before** the comment's time;
+it should be the comment's `original_commit_id`.
+
+| set | PRs | comments | head = `original_commit_id` | head = `commit_id` |
+|---|---:|---:|---:|---:|
+| sample of 100 PRs (seeded) | 100 | 651 | 566 (86.9%) | 320 |
+| all | 40,316 | 229,585 | 179,821 (78.3%) | 102,737 |
+| top-level only (`in_reply_to_id` null) | 40,316 | 160,527 | 134,809 (84.0%) | 74,662 |
+
+`commit_id` is the comment's current position, moved to later commits, so `original_commit_id` is the
+one to compare. On top-level comments, leaving out the 22,647 whose own commit is ambiguous at the
+comment time, 134,809 of 137,880 agree (97.8%). The `original_commit_id` was placed after the comment in
+only 132 cases.
+
+**Why the rest disagree** (from about 20 cases read by hand, then counted over all 49,764 disagreements
+with one-off queries; these counts and the 97.8% are not produced by `core.commits`):
+
+1. **Replies keep their thread's commit** (20,389). A reply's `original_commit_id` is the commit the
+   thread started on, not the head when the reply was written; most are coding-agent replies (13,760),
+   usually after the agent pushed a fix. Not an order error: use top-level comments to check order.
+2. **The comment's commit is ambiguous at its time** (22,698, including the 132 placed after it). No dated event lies between the push and
+   the comment, so the implied head stops at an earlier commit. The helper returns ambiguous here; it is
+   not a wrong order.
+3. **No commit is placed before the comment** (3,604), for the same reason: all commits sit before the
+   first dated event that comes after the comment.
+4. **The reviewer commented on an older head** (2,701 top-level). A newer commit is placed before the
+   comment (median 11 minutes before), but the comment names the previous one. Most are AI reviewers
+   (1,440), which likely post minutes after fetching the head; people (987) likely reviewed a page opened
+   before the push. In the cases read, the order looked right and the comment was stale.
+5. **`original_commit_id` is not among the PR's commits** (372): the commit was rebased or squashed away
+   without a force-push event, or the PR is at the 250-commit limit of `pr_commits`.
+
+## pr_commit_details cut
+
+Per-file patches of the reviewed PRs only, so hunk work does not scan the 12.4 GB file each time:
+
+```
+uv run python -m core.commit_details
+```
+
+Run it after the base table. It writes `DATA_DIR/interim/pr_commit_details.parquet` and its counts to
+`pr_commit_details_steps.json` (paths from `core.config.interim_paths`): the columns in
+`commit_details.KEPT_COLUMNS` for the base-table PRs with an inline review comment from a human or an AI
+reviewer. Sizes, row counts and why some patches are missing: `dataset/README.md`.
+
+## Hunks: cumulative diffs and review comments
+
+Which file and hunk each inline review comment points at, and what the PR's diff (base to head) looked
+like at any commit, built once for the correction corpus (resolved), the forecast's file level and the
+AI-review signal:
+
+```
+uv run python -m core.hunks
+```
+
+Run it after `core.commits` and `core.commit_details`. It takes about 16 minutes, in 70 batches of about
+100 MB of patch text each (one progress line per batch), with DuckDB at one thread and 1.5 GB: the cut's
+patches add up to 6.9 GB of text and are stored in row groups of about 300 MB. The process stays near
+200 MB. It writes, under `DATA_DIR/interim/` (paths from `core.config.interim_paths`):
+
+| file | one row per | columns |
+|---|---|---|
+| `hunks.parquet` | hunk of a rebuilt diff | `pr_id`, `sha` (the commit the diff stands at), `filename`, `hunk_index`, `old_start`, `old_lines`, `new_start`, `new_lines`, `added`, `removed` |
+| `comment_hunks.parquet` | inline review comment | `comment_id`, `pr_id`, `path`, `original_commit_id`, `side` (`LEFT`/`RIGHT`), `line`, `hunk_index`, `header_agrees`, `text_agrees`, `status` (`matched` or the reason it was dropped) |
+| `hunks_steps.json` | | the counts below |
+| `hunks_check_sheet.md` | | 50 matched comments, one per PR drawn with the seed, for the hand check |
+
+Diffs are rebuilt at every commit a comment was written on. For other commits, call
+`hunks.cumulative_diff(commits, sha)` (or `cumulative_diffs` for several) with the PR's commits in order.
+
+### How it works
+
+- **Rebuild.** AIDev has only per-commit patches. Each file is kept as a list of lines, each an unchanged
+  base line (its number in the base file) or a line the PR added (its text), and each commit's patch is
+  applied in `core.commits` order. Every context and removed line is checked against what the list holds
+  there, so a wrong order or a missing commit fails instead of giving a wrong diff. A patch hunk with
+  fewer than 3 trailing context lines, or a "No newline at end of file" mark on an old line, fixes where
+  the file ends; a line with that mark differs from the same line with a newline, as in git. The diff is
+  cut into hunks as `git diff` does: 3 context lines, and changes at most 6 unchanged lines apart share
+  a hunk.
+- **Match.** A comment's `diff_hunk` is one hunk of the PR diff at its `original_commit_id` (the head when
+  it was written; `commit_id` has moved to a later commit for 52% of comments), cut off at the commented
+  line. The line comes from the `@@ -a,b +c,d @@` header plus the lines below it: `LEFT` (old file) if the
+  last line is removed, `RIGHT` (new file) otherwise. The comment is matched to the rebuilt hunk of its
+  `path` that holds that line. Comments reach their PR through `pr_reviews` on
+  `pr_review_comments.pull_request_review_id = pr_reviews.id`.
+- **Two automatic checks** per matched comment: `header_agrees` (the rebuilt hunk starts at the same old
+  and new lines as the comment's own hunk) and `text_agrees` (the comment's lines equal the rebuilt hunk's
+  first lines, where the text is known; the "No newline" mark is ignored, since a `diff_hunk` stops
+  before it).
+- **Drops.** A diff is dropped at the first commit that cannot be used (no file details, a merge from
+  main, a 300-file list) or the first file patch that cannot be applied (renamed or copied, no patch for
+  changed lines, two different rows for one file, a patch that does not fit); diffs at earlier commits
+  are kept. Comments on a dropped diff get its reason.
+
+### Results (measured at the pin, 2026-11-28)
+
+282,404 inline comments in the 45,914 PRs of the cut.
+
+| status | comments |
+|---|---:|
+| **matched** | **166,209** (58.9% of all; 73.8% of the 225,143 in PRs with a commit order) |
+| PR not in `core.commits` (force-pushed) | 57,261 |
+| a merge-from-main commit up to the comment's commit | 26,973 |
+| a file renamed or copied (old name not in AIDev) | 10,771 |
+| a file changed lines but has no patch | 9,638 |
+| the comment has no `diff_hunk` | 4,374 |
+| a patch does not fit the file rebuilt so far | 3,049 |
+| a commit lists 300 files (list may be cut) | 1,556 |
+| a commit with no file details (beyond the first 30, or missing) | 1,355 |
+| the comment's file is not in the rebuilt diff | 647 |
+| `original_commit_id` is not one of the PR's commits | 352 |
+| the commented line is in no rebuilt hunk | 167 |
+| a file has two different rows in one commit | 52 |
+
+- **Diffs:** 62,867 (PR, commit) diffs, 49,221 rebuilt; 33,826 PRs have at least one. Dropped diffs and
+  PRs by reason are in `hunks_steps.json` (PRs by the reason of their first failed diff).
+- **Agreement:** of the 166,209 matched comments, the rebuilt hunk starts where GitHub's does for 161,014
+  (96.9%) and its lines are identical for 157,319 (94.7%).
+- Once a diff is rebuilt, the comment's file or line is missing for only 814 comments (0.5%).
+- **Patches that do not fit** (3,049 comments) are histories that do not add up, such as the same patch
+  applied twice (a commit missing or repeated in AIDev). On 300 PRs with such failures, the line checks
+  drop 8 of 680 diffs the looser first version rebuilt, and never the other way round.
+- **Text disagreements** (300 sampled): 46% are line order inside one rewritten block, 27% other
+  alignment differences, 17% a GitHub hunk longer than the rebuilt one; the matched hunk is still the
+  one holding the commented line.
+
+### Hand check (PRF-90): pending a team member
+
+`hunks_check_sheet.md` holds 50 PRs drawn with the seed (`ORDER BY hash(pr_id + SEED)`, one matched
+top-level comment each), with the comment's own hunk (what GitHub showed the reviewer) next to the
+rebuilt hunk it was matched to, a GitHub link and boxes to tick.
+
+- **First pass by Claude Code, not yet a hand check:** 49 of the 50 rebuilt hunks are identical to the
+  comment's own hunk (both automatic checks true). The other (PR 3133214926,
+  `.github/workflows/build.yml`) was read line by line: same file, same start, and it holds the commented
+  line; its lines are ordered differently inside a large rewritten block. So the first pass finds 0 wrong
+  matches in 50 (95% Wilson interval 0% to 7.1%).
+- **To do:** a team member ticks the 50 verdicts in the sheet and records here the count of right and
+  wrong hunks. Until then criterion 3 of PRF-90 is open.
+- The sample measures how often a match is right (precision). How many comments are matched comes from
+  the counts above, by reason.
+
+### Limits
+
+- **Merges from main** drop the most (26,973 comments): their patches mix in base-branch changes, so the
+  diff at or after one is not rebuilt.
+- **Renamed files** are dropped: `pr_commit_details` has no previous file name.
+- **Trailing context** past the last line a patch showed has unknown text, and while no patch has
+  reached the file's end, up to 3 such lines are added; start lines are unaffected.
+- **Line order in big rewrites:** inside one change block, removals are listed before additions; git may
+  interleave them, so `text_agrees` can be false for the right hunk (5.3% of matches).
+- **Context text** is known only for base lines some patch showed; others are kept with unknown text.
+
+## History features
+
+What earlier agent PRs of the same repository did to the files a PR touches, from AIDev only (no mining).
+A model calls it from its features step:
+
+```python
+from core import aidev, history
+
+con = aidev.connect(tables=history.TABLES)
+# The model creates three inputs in `con`:
+#   prs(pr_id, as_of)         its PRs and prediction moment (as_of NULL = the PR's created_at)
+#   files(pr_id, filename)    the files of each PR it scores (at PR open: the first commit's files)
+#   rework(pr_id, reworked)   optional: a PR-level outcome label (the forecast's whether label),
+#                             for the earlier outcome rate; the names predate the forecast
+coverage = history.build(con, "prs", "files", "rework")
+```
+
+It creates two tables:
+
+| table | one row per | columns |
+|---|---|---|
+| `file_history` | PR and file | `earlier_changes` (earlier PRs that changed the file), `earlier_human_comments` (human inline review comments on it in earlier PRs) |
+| `pr_history` | PR | `earlier_prs`, `files`, `files_with_earlier_changes`, `earlier_changes_total`, `earlier_changes_max`, `earlier_human_comments_total`, `earlier_rework_prs`, `earlier_rework_rate` |
+
+**Only the past counts.** An earlier PR is one of the same repository created strictly before the PR's
+own `created_at` and before `as_of`. Comments count only if posted before `as_of`, and a rework outcome
+only if the earlier PR was closed before `as_of`. Humans are `core.accounts` humans.
+`tests/test_core_history.py` proves that later PRs, comments and closings change nothing.
+
+**No history is explicit.** Counts are 0, and `earlier_rework_rate` is NULL when no earlier PR has a
+known outcome (always NULL without rework labels; `earlier_rework_prs` is its sample size).
+`build()` returns a `Coverage` with how many PRs and files had no history; report it.
+
+**Limits.** Commits have no dates, so an earlier PR's files include commits it received after `as_of`.
+Files are matched by path, so a renamed file starts with no history. Force-pushed PRs count as earlier
+PRs: they still happened.
+
+**Inputs are checked.** `prs` must list each PR once, with `as_of` (naive UTC, like AIDev's times) not
+before its `created_at`, or `build()` raises `HistoryError`. PRs missing from AIDev and files of PRs not in
+`prs` or with no name are dropped and counted in `Coverage`.
+
+**Scale (untested on the full data).** Each count joins a PR with the earlier PRs of its repository, so a
+file every PR touches (a lockfile, a changelog) in a repository with thousands of agent PRs means millions
+of pairs. DuckDB streams them into the counts, and only `pr_id` and `filename` are read from
+`pr_commit_details`; if it gets slow on the full data, rank PRs per file by `created_at` instead.
