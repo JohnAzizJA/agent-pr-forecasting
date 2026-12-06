@@ -1,7 +1,7 @@
 """The prediction contract every model returns, so the backend and the companion read all models alike.
 
-Every model's `predict(pr)` returns a `Prediction`: one `ScoredItem` for PR-level models, many for
-hot-spots (files and hunks) and AI-comment actionability (comments). Each item carries its drivers, the top
+Every model's `predict(pr)` returns a `Prediction`: the correction forecast gives one PR item plus one item
+per file, and the AI-review signal one item per AI-reviewer comment. Each item carries its drivers, the top
 SHAP contributions behind its score, so the companion can explain it without guessing.
 """
 

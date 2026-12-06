@@ -15,8 +15,7 @@ members = [
     "ai-comments",
     "ai-debt",
     "core",
-    "hotspots",
-    "rework",
+    "forecast",
     "rules",
 ]
 
@@ -864,6 +863,17 @@ wheels = [
 ]
 
 [[package]]
+name = "forecast"
+version = "0.1.0"
+source = { editable = "models/forecast" }
+dependencies = [
+    { name = "core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "core", editable = "core" }]
+
+[[package]]
 name = "frozenlist"
 version = "1.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1042,17 +1052,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/01/ee/02a2c011bdab74c6f
 wheels = [
     { url = "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl", hash = "sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86", size = 37515, upload-time = "2025-04-24T03:35:24.344Z" },
 ]
-
-[[package]]
-name = "hotspots"
-version = "0.1.0"
-source = { editable = "models/hotspots" }
-dependencies = [
-    { name = "core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "core", editable = "core" }]
 
 [[package]]
 name = "huey"
@@ -2445,17 +2444,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/ac/c3/e2a2b89f2d3e2179a
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl", hash = "sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0", size = 73075, upload-time = "2026-05-14T19:25:26.443Z" },
 ]
-
-[[package]]
-name = "rework"
-version = "0.1.0"
-source = { editable = "models/rework" }
-dependencies = [
-    { name = "core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "core", editable = "core" }]
 
 [[package]]
 name = "ruff"

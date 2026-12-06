@@ -1,7 +1,7 @@
 [project]
-name = "rework"
+name = "forecast"
 version = "0.1.0"
-description = "rework model"
+description = "forecast model"
 authors = [
     { name = "John", email = "johnazizja10@gmail.com" }
 ]

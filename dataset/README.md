@@ -100,4 +100,4 @@ also pulls `pr_task_type`. Its files do not match the download above, so do not 
 ## What is NOT here
 
 The mined git history (the repositories at `agent-pr-forecasting/aidev-bug-mining` on Hugging Face) is
-produced by `../mining/`, not by AIDev. Only AI debt and escape risk use it.
+produced by `../mining/`, not by AIDev. Only later-fix risk (AI debt and escape risk, if time allows) uses it.
