@@ -1,0 +1,10 @@
+sha,pr_id,author,committer,message
+a1,1,copilot,copilot,first commit
+a2,1,copilot,copilot,fix after review
+b1,2,alice,alice,add feature
+b2,2,alice,alice,Merge branch 'main' into codex/feature
+b3,2,alice,alice,Merge branch 'feature-x' into codex/feature
+b4,2,alice,alice,Merge remote-tracking branch 'origin/master' into codex/feature
+c2,3,bob,bob,listed first in pr_commits
+c1,3,bob,bob,listed second in pr_commits
+f1,5,carol,carol,commit of a PR outside the base table

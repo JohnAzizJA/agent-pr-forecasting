@@ -4,9 +4,10 @@ These protect the results. Breaking one makes the numbers worthless, however goo
 
 ## Leakage
 - Each model has one prediction moment (see the `models` skill). Features use only data that existed
-  before it: PR-level models use the PR as it was when opened; hot-spots use the head commit at the first
-  human review; escape risk uses events before merge; AI-comment actionability uses what existed
-  when the comment was posted.
+  before it: the forecast uses the task moment (the task only, no code) or the first-code moment; the
+  AI-review signal uses what existed when the comment was posted; the rules learner uses only
+  corrections before its cutoff T (`core.corpus.load(before=T)`); escape risk (if time allows) uses
+  events before merge.
 - Anything after the prediction moment (later reviews, commits, merge, closing) is used only to build labels.
 - History features use only earlier PRs in the same repository (`created_at` strictly before the PR's own).
 - Every feature module has a test proving it ignores later data (see `rules/test.md`).
@@ -21,8 +22,8 @@ These protect the results. Breaking one makes the numbers worthless, however goo
 - The test split is touched only in `evaluate.py`. Tune and calibrate on validation only.
 
 ## Labels
-- Label definitions live in the `models` skill. Do not change a definition unless the story says to.
-- Bots and agents never count as human reviewers. Use the account groups from `core/accounts.py`.
+- The corpus and label definitions live in the `models` skill (and `docs/labels.md` once written). Do not change a definition unless the story says to.
+- Bots and agents never count as human reviewers. Use the account groups from `core.accounts`, never `user_type` or the `[bot]` suffix alone.
 - Labels are mined, not hand-made. Hand-checked samples are only for validating labels.
 - Record how many items each filtering step drops, and why.
 
@@ -43,7 +44,10 @@ These protect the results. Breaking one makes the numbers worthless, however goo
 - Keep a short experiment log in the model's README: what changed, the validation result, the decision.
 - Check calibration, not just ranking: a score of 0.3 should mean about 30 in 100 really are positive.
 - Look for shortcuts: if one feature explains almost everything (for example the repository or the agent),
-  check whether the model learned the task or just the source.
+  check whether the model learned the task or just the source. The agent alone reaches ROC-AUC 0.760 for
+  corrections, so within-agent results are the headline, never the pooled number.
+- 89% of human corrections are on Copilot PRs: report Copilot and non-Copilot repositories separately
+  wherever a result pools repositories.
 
 ## Data handling
 - Read AIDev with DuckDB from `AIDEV_BASE`; select only the columns you need.

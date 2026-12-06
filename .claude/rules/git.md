@@ -5,10 +5,12 @@ branches. Most of these commands are also blocked in `settings.json`; the rest a
 
 ## Branching
 - One **feature branch** per area, created from `main`:
-  `feature/core`, `feature/hotspots`, `feature/rework`, `feature/ai-comments`, `feature/rules`,
-  `feature/ai-debt`, `feature/companion`, `feature/app`.
+  `feature/core` (shared code and the correction corpus), `feature/rules`, `feature/forecast`,
+  `feature/ai-comments`, `feature/kit` (setup kit and measure), `feature/research`, `feature/companion`,
+  `feature/app`, and `feature/ai-debt` (if time allows). `feature/hotspots` and `feature/rework` are
+  retired: the correction forecast replaces both.
 - One **story branch** per Jira story, created from its feature branch: `PRF-<number>-<short-name>`,
-  e.g. `PRF-28-hotspot-labels`.
+  e.g. `PRF-28-corpus-human-corrections`.
 - Story branches merge back into their feature branch through a PR. A feature branch merges into `main`
   through a PR when it reaches a working milestone. Nobody commits to `main` directly.
 

@@ -1,6 +1,7 @@
 # ai_debt
 
-What this model predicts, in one or two sentences. Its unit, prediction moment and label are defined in
+Later-fix risk (AI debt and escape risk): whether the code a merged agent PR added is fixed or rewritten
+later, on the 314 mined repositories. **If time allows** only (PRF-7); defined in
 `.claude/skills/models/SKILL.md`.
 
 ## Run

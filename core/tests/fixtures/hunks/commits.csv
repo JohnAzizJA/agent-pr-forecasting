@@ -1,0 +1,10 @@
+pr_id,sha,position,merge_from_main
+1,a,1,false
+1,b,2,false
+1,c,3,false
+2,x,1,false
+3,m,1,true
+3,n,2,false
+4,p,1,false
+4,q,2,false
+6,r,1,false

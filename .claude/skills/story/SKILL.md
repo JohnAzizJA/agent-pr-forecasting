@@ -23,7 +23,10 @@ $ARGUMENTS
 
 ## Stop and ask when
 - A criterion is unclear or two criteria conflict.
-- The work would change a label definition, the splits, or anything in `core/` the story does not mention.
+- The work would change a label or corpus definition, the splits, or anything in `core/` the story does
+  not mention.
+- The work would make the product approve, block or merge a PR, write review comments on code, or write
+  product code: these are out of scope for every part, the kit included.
 - The work would change `mining/` (its labels must stay comparable and be re-validated).
 - You need a new dependency, a large download, a long job, or an LLM call over a small sample.
 - The story turns out much bigger than it looks.
@@ -33,5 +36,12 @@ $ARGUMENTS
 - Each acceptance criterion and how it is met (or why not).
 - Any numbers produced, with sample sizes.
 - The reviewer's verdict and what you did about its findings.
-- What you noticed but left out of scope.
+- What you noticed but left out of scope, and where each item went. Before reporting, sort each one:
+  - a fact later stories need (a data quirk, a limit, a pitfall): add it to the matching skill, e.g. a
+    gotcha in `aidev` or a note in `models`, so every teammate's agent sees it;
+  - a stale line in a `.claude` file or a README: fix it;
+  - work that needs its own story: list it in the report for the user, and also note it in the skill
+    where that later story will look (e.g. `models` for a model input), so a teammate's agent finds it;
+  - a one-off with no later use: drop it.
+  Never keep such notes only in private memory: teammates' agents cannot see it.
 - A suggested commit message: `PRF-<number>: <what changed>`.

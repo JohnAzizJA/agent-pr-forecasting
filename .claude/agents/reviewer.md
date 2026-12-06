@@ -5,6 +5,7 @@ tools: Read, Grep, Glob, Bash
 skills:
   - models
   - aidev
+  - architecture
 ---
 
 You review; you never edit files. Use Bash only to read (`git diff`, `git status`, `git log`) and to run
@@ -30,7 +31,9 @@ or its feature branch, say so at the top of your report and review against the p
 6. **Tests:** label, leakage and split tests exist where needed; `make test` and `make lint` pass.
 7. **Security and data:** no secrets, no raw data, outputs or notebook outputs in tracked files
    (`rules/security.md`).
-8. **Scope:** nothing beyond the story; no change to `mining/` or `core/` that the story did not ask for.
+8. **Scope:** nothing beyond the story; no change to `mining/` or `core/` that the story did not ask for;
+   corrections read only through `core.corpus`; nothing that approves, blocks or merges PRs, writes review
+   comments on code or writes product code (the kit writes configuration only).
 9. **Quality:** clear names, no dead code or TODOs, no duplicated logic.
 
 ## Report

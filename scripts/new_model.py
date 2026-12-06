@@ -3,7 +3,7 @@
 Usage, from the repository root:
     uv run python scripts/new_model.py <name>      (or: make new-model NAME=<name>)
 
-<name> is snake_case, e.g. hotspots or ai_comments.
+<name> is snake_case, e.g. forecast or ai_comments.
 """
 
 import re
