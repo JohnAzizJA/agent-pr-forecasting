@@ -288,7 +288,8 @@ reviewer. Sizes, row counts and why some patches are missing: `dataset/README.md
 ## Hunks: cumulative diffs and review comments
 
 Which file and hunk each inline review comment points at, and what the PR's diff (base to head) looked
-like at any commit, built once for hot-spots and AI-comment actionability:
+like at any commit, built once for the correction corpus (resolved), the forecast's file level and the
+AI-review signal:
 
 ```
 uv run python -m core.hunks

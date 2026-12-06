@@ -1,7 +1,7 @@
 # rules
 
-What this model predicts, in one or two sentences. Its unit, prediction moment and label are defined in
-`.claude/skills/models/SKILL.md`.
+Rules learner (flagship): learns 10 to 15 rules per repository from the corrections humans keep
+repeating, with their evidence, exposed as `rules_for(repo)`. Definition: `.claude/skills/models/SKILL.md`.
 
 ## Run
 ```

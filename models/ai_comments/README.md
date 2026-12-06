@@ -1,7 +1,8 @@
 # ai_comments
 
-What this model predicts, in one or two sentences. Its unit, prediction moment and label are defined in
-`.claude/skills/models/SKILL.md`.
+AI-review signal: whether an AI reviewer's inline comment on an agent PR will be acted on. Acted-on
+comments feed the correction corpus; the noise report suggests which comment kinds to turn off. Unit,
+prediction moment and label: `.claude/skills/models/SKILL.md`.
 
 ## Run
 ```

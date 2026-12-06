@@ -23,7 +23,10 @@ $ARGUMENTS
 
 ## Stop and ask when
 - A criterion is unclear or two criteria conflict.
-- The work would change a label definition, the splits, or anything in `core/` the story does not mention.
+- The work would change a label or corpus definition, the splits, or anything in `core/` the story does
+  not mention.
+- The work would make the product approve, block or merge a PR, write review comments on code, or write
+  product code: these are out of scope for every part, the kit included.
 - The work would change `mining/` (its labels must stay comparable and be re-validated).
 - You need a new dependency, a large download, a long job, or an LLM call over a small sample.
 - The story turns out much bigger than it looks.

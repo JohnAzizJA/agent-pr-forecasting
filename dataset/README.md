@@ -50,8 +50,8 @@ the cutoff that `core.aidev` applies.
 
 ## The pr_commit_details cut (data/interim/)
 
-Hot-spots and AI-comment actionability need per-file patches, but `pr_commit_details` is 12.4 GB, mostly
-`patch`. `uv run python -m core.commit_details` (after `uv run python -m core.base_table`) streams it once
+The correction corpus, the forecast's file level and the AI-review signal need per-file patches, but
+`pr_commit_details` is 12.4 GB, mostly `patch`. `uv run python -m core.commit_details` (after `uv run python -m core.base_table`) streams it once
 with DuckDB and keeps `sha`, `pr_id`, `filename`, `status`, `additions`, `deletions` and `patch` for the
 base-table PRs with at least one inline review comment from a human or an AI reviewer (`core.accounts`).
 Force-pushed PRs are kept; join `base_prs` to leave them out. Measured at the pin:

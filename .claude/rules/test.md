@@ -11,6 +11,10 @@
 - **Splits:** no repository appears in both train and test of the held-out-repo split; the time split is
   strictly ordered; every model gets the same split for the same input.
 - **Account groups:** known humans, AI reviewers, bots and agents are classified correctly.
+- **Corpus:** each source's fixture (kept and dropped rows) gives exactly those rows, and
+  `core.corpus.load(before=T)` returns nothing created at or after T.
+- **Kit:** every rendered template is snapshot-tested; each check has a case with findings and a clean case.
+- **Privacy:** the session-log reader keeps no prompt text, path or secret from a fixture log.
 - **Interfaces:** `predict()` returns a `Prediction` whose `items` are `ScoredItem`s, each with an id, a
   score and its drivers (one item for PR-level models); `rules_for(repo)` returns the repository's rules.
 
