@@ -23,10 +23,21 @@ The command is safe to re-run: files already present and complete are skipped. T
 downloading anything, add `--dry-run`. `hf download` checks every file against the hash at the pinned
 commit and records that commit in `data/raw/aidev/.cache/huggingface/`.
 
-## What lands in data/raw/aidev/
+## Setup on each machine
 
-Every AIDev-pop table, plus `all_user` and `all_repository`. Row counts are measured at the pin, before
-the cutoff that `core.aidev` applies.
+1. Run the download above.
+2. `uv run python -m core.base_table` (a few seconds): `data/interim/base_prs.parquet`.
+3. `uv run python -m core.commit_details` (about a minute): the cut, `data/interim/pr_commit_details.parquet`
+   (see below).
+4. `make test`.
+
+Keep the full `pr_commit_details` after building the cut: `core.base_table` and `core.history` read it
+(never `patch`), and it is the source of the cut. Code that needs patches reads the cut unless its story
+says otherwise.
+
+## Tables the plan uses
+
+One list for everyone. Row counts are measured at the pin, before the cutoff that `core.aidev` applies.
 
 | table | rows | size |
 |---|---:|---:|
@@ -36,12 +47,15 @@ the cutoff that `core.aidev` applies.
 | `pr_review_comments` | 291,248 | 326 MB |
 | `pr_comments` | 676,098 | 690 MB |
 | `pr_commits` | 1,718,829 | 341 MB |
-| `pr_commit_details` | 12,116,310 | 12.4 GB |
+| `pr_commit_details` (sizes and file lists; patches only through the cut) | 12,116,310 | 12.4 GB |
 | `pr_timeline` | 6,515,552 | 1.1 GB |
 | `issue` | 72,664 | 75 MB |
 | `related_issue` | 100,050 | 1.3 MB |
 | `all_user` | 399,962 | 14 MB |
-| `all_repository` | 957,209 | 58 MB |
+| `data/interim/pr_commit_details.parquet` (the cut, built in step 3) | 2,683,817 | 1,161.5 MB |
+
+Also downloaded but unused: `all_repository` (957,209 rows, 58 MB), full-scope repository metadata.
+`core.aidev` has a view for it, but no part of the plan reads it.
 
 **Not downloaded:**
 - `all_pull_request` (full scope, 6.7 GB): we use the AIDev-pop subset only.
