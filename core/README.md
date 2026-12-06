@@ -2,8 +2,8 @@
 
 Shared code for every model: AIDev access (`aidev`), settings (`config`), account groups (`accounts`),
 the base table (`base_table`), repository history features (`history`), the prediction contract
-(`prediction`), commit order (`commits`), cumulative diffs and comment hunks (`hunks`), metrics and
-experiment tracking.
+(`prediction`), commit order (`commits`), cumulative diffs and comment hunks (`hunks`), text
+embeddings (`embeddings`), metrics and experiment tracking.
 Models import from here and never from each other.
 ## Base table
 
@@ -490,3 +490,38 @@ before its `created_at`, or `build()` raises `HistoryError`. PRs missing from AI
 file every PR touches (a lockfile, a changelog) in a repository with thousands of agent PRs means millions
 of pairs. DuckDB streams them into the counts, and only `pr_id` and `filename` are read from
 `pr_commit_details`; if it gets slow on the full data, rank PRs per file by `created_at` instead.
+
+## Embeddings
+
+One shared way to embed short texts, so grouping corrections by meaning and text features agree across
+parts.
+
+```python
+from core import embeddings
+
+vectors = embeddings.embed(["please add a test", None, "add tests for this"])  # shape (3, 384)
+embeddings.similarity(vectors[0], vectors[2])  # cosine; a matrix for two stacks of rows
+```
+
+- **Model:** `sentence-transformers/all-MiniLM-L6-v2` at a pinned Hugging Face commit, 384 dimensions,
+  CPU only (`EMBEDDING_MODEL`, `EMBEDDING_MODEL_REVISION`, `EMBEDDING_DIMENSIONS`, `EMBEDDING_BATCH_SIZE`
+  in `core.config`). The first call that needs the model downloads it (about 90 MB) to the Hugging Face
+  cache. Texts longer than 256 tokens are cut by the model.
+- **Vectors** are float32 and L2-normalised, so cosine similarity is a dot product. The feasibility tests
+  grouped texts at a similarity of 0.4 or more (`EMBEDDING_SIMILARITY_THRESHOLD`, compared with `>=`).
+- **Empty or null texts** (`None`, `""`, only whitespace) get a zero vector, never reach the model and are
+  not cached. Their similarity to anything is 0, so they never join a group; drop them first if a zero
+  row would skew a mean.
+- **Cache:** `DATA_DIR/interim/embeddings/<model>@<revision>/`, keyed by the SHA-256 of the text (exact
+  text, no trimming). Each call that embeds new texts adds one `.npz` shard; texts already cached never
+  reach the model, and a call with only cached texts never loads it. A new model or revision gets its own
+  folder. Repeated texts in one call are encoded once. Each call reads the whole cache (about 220 MB for
+  the corpus), so pass all texts in one call rather than one call per repository. Shards are written under
+  a temporary name and renamed when complete, so an interrupted run leaves no broken shard.
+
+**Throughput** (`uv run python -m core.embeddings`, without the cache): 2,000 review comment bodies
+(seeded sample of all `pr_review_comments`, AI-reviewer and bot comments included, median 241
+characters) in 39.4 s, **51 texts per second**, on a Windows laptop CPU (Intel, 16 logical cores; torch
+from PyPI, a CPU build on Windows and macOS, a CUDA build on Linux, which still runs on CPU here). At that rate the ~123k corpus corrections take
+about **40 minutes** once; later runs read them from the cache. Long texts dominate the time and AI-reviewer comments
+are often long, so human corrections likely go faster.

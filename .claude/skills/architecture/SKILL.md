@@ -70,8 +70,9 @@ web app (repository view: corrections, rules, setup kit download, forecasts, AI-
   comparable and be re-validated against real code before its output is used.
 
 ## Tech choices
-- Embeddings: sentence-transformers, one small frozen model in `core.embeddings` (start:
-  `all-MiniLM-L6-v2`), cached on disk.
+- Embeddings: sentence-transformers, one small frozen model in `core.embeddings` (`all-MiniLM-L6-v2`,
+  pinned, 384 dimensions, CPU), cached on disk by text hash. Never load a model of your own: call
+  `embed()` and `similarity()`. About 51 texts per second uncached, so the corpus takes ~40 minutes once.
 - Models: logistic regression first, then LightGBM; SHAP for drivers.
 - Kit templates: Jinja2. App: FastAPI backend.
 - Dataframes: DuckDB for large work, pandas for small results. No Polars.

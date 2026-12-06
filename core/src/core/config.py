@@ -37,6 +37,17 @@ REPOSITORY_SPLIT_VALIDATION_SHARE = 0.15
 REPOSITORY_SPLIT_TEST_SHARE = 0.20
 """Share of repositories held out for test in the held-out-repository split."""
 
+EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+"""The one sentence model `core.embeddings` uses: small, runs on a laptop CPU."""
+EMBEDDING_MODEL_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+"""The Hugging Face commit of `EMBEDDING_MODEL`, pinned so every teammate gets the same vectors."""
+EMBEDDING_DIMENSIONS = 384
+"""Length of each vector `EMBEDDING_MODEL` returns."""
+EMBEDDING_BATCH_SIZE = 64
+"""Texts encoded per batch on CPU."""
+EMBEDDING_SIMILARITY_THRESHOLD = 0.4
+"""Cosine similarity at or above which (`>=`) two short texts mean the same (feasibility tests)."""
+
 REQUIRED_VARIABLES = ("AIDEV_BASE", "AIDEV_REVISION", "DATA_DIR")
 
 DEFAULT_MLFLOW_TRACKING_URI = "./mlruns"
@@ -89,6 +100,7 @@ class InterimPaths:
     comment_hunks: Path
     hunks_steps: Path
     hunks_check_sheet: Path
+    embeddings: Path
 
 
 @dataclass(frozen=True)
@@ -162,6 +174,7 @@ def interim_paths(data_dir: Path) -> InterimPaths:
         comment_hunks=interim / "comment_hunks.parquet",
         hunks_steps=interim / "hunks_steps.json",
         hunks_check_sheet=interim / "hunks_check_sheet.md",
+        embeddings=interim / "embeddings",
     )
 
 
