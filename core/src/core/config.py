@@ -87,6 +87,7 @@ class InterimPaths:
     comment_hunks: Path
     hunks_steps: Path
     hunks_check_sheet: Path
+    sessions: Path
 
 
 @dataclass(frozen=True)
@@ -158,6 +159,7 @@ def interim_paths(data_dir: Path) -> InterimPaths:
         comment_hunks=interim / "comment_hunks.parquet",
         hunks_steps=interim / "hunks_steps.json",
         hunks_check_sheet=interim / "hunks_check_sheet.md",
+        sessions=interim / "sessions",
     )
 
 
