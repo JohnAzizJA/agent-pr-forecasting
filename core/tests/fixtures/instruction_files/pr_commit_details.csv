@@ -1,0 +1,39 @@
+pr_id,sha,filename,status,patch
+1,a1,CLAUDE.md,added,"@@ -0,0 +1,8 @@
++---
++description: project rules
++---
++# Rules
++- Use uv, never pip.
++
++1. Run make test before done.
++- Temporary note."
+1,a1,src/app.py,modified,"@@ -1 +1 @@
+-x = 1
++x = 2"
+1,a2,AGENTS.md,modified,"@@ -1 +1,2 @@
+ # Agents
++- A rule merged in from main."
+1,a3,CLAUDE.md,modified,"@@ -5,2 +5,1 @@
+ 1. Run make test before done.
+-- Temporary note."
+2,b1,.github/copilot-instructions.md,modified,"@@ -1,2 +1,2 @@
+ # Style
+-- Use tabs.
++- Use four spaces. Never tabs."
+2,b2,docs/agents.md,modified,"@@ -1 +1 @@
++- Not an instruction file."
+3,c1,AGENTS.md,added,"@@ -0,0 +1 @@
++- Never merge without review."
+4,d1,.claude/skills/deploy/SKILL.md,added,
+4,d2,.claude/skills/deploy/run.py,added,"@@ -0,0 +1 @@
++print('deploy')"
+5,e1,api/AGENTS.md,modified,"@@ -1 +1,2 @@
+ # API
++```
++- Keep every handler small and give it one job, and name it after what it returns rather than how it works. Write a test for each handler before changing it, and run the whole suite before you open the pull request."
+6,f1,CLAUDE.md,modified,"@@ -4,2 +4,1 @@
+-- Use uv, never pip.
+ 1. Run make test before done."
+7,g1,CLAUDE.md,modified,"@@ -4 +4,2 @@
++- A rule merged after the cutoff."

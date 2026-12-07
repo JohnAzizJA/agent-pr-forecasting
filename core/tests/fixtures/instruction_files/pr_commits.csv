@@ -1,0 +1,12 @@
+pr_id,sha,message
+1,a1,Add project rules
+1,a2,Merge branch 'main' into add-rules
+1,a3,Drop the temporary note
+2,b1,Switch to spaces
+2,b2,Update docs
+3,c1,Add AGENTS.md
+4,d1,Add deploy skill
+4,d2,Add deploy script
+5,e1,Document handlers
+6,f1,Stop requiring uv
+7,g1,Add a late rule
