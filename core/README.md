@@ -4,7 +4,8 @@ Shared code for every model: AIDev access (`aidev`), settings (`config`), accoun
 the base table (`base_table`), repository history features (`history`), the prediction contract
 (`prediction`), commit order (`commits`), cumulative diffs and comment hunks (`hunks`), text
 embeddings (`embeddings`), prediction moments (`moments`), shared PR features (`pr_features`), the Claude model of
-Claude Code PRs (`claude_model`), metrics and experiment tracking.
+Claude Code PRs (`claude_model`), instruction-file changes (`instruction_files`), metrics and experiment
+tracking.
 Models import from here and never from each other.
 ## Base table
 
@@ -886,3 +887,133 @@ variants counts twice.
 | *not Claude: people and claude-flow helper agents* | none | 23 | 47 | 39 |
 
 </details>
+
+## Instruction-file changes
+
+Every change to an agent instruction file inside an AIDev PR (`core.instruction_files`,
+`data/interim/instruction_changes.parquet`). It feeds the rules learner's second evaluation (PRF-99) and
+shows which rules a repository already states.
+
+```bash
+uv run python -m core.instruction_files   # reads the full pr_commit_details (about 30 s)
+```
+
+- **Files:** `INSTRUCTION_FILES`, one named list:
+  - `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` in any folder;
+  - `.claude/rules/**`, `.claude/agents/**`, `.claude/skills/**`;
+  - `.github/copilot-instructions.md`, `.github/instructions/**`;
+  - `.cursorrules`, `.cursor/rules/**`, `.windsurfrules`.
+
+  Names match case-sensitively, as the tools read them. 790 PRs change a file spelled
+  otherwise (`agents.md`, `Claude.md`); 427 of them have no kept row at all.
+  Some of these are documentation, such as `docs/agents.md`, not instruction files. Other kinds' spellings
+  (`.Cursorrules`) are not counted.
+- **Source:** the full `pr_commit_details` (not the reviewed-PR cut), filtered on `filename` only, so every
+  PR is covered. The cutoff applies through `pull_request`.
+- **Rows:** one per file per commit, as in AIDev:
+  - `pr_id`, `repo_id`, `sha`, `filename`, `status`, and `kind` (the file kind);
+  - `added_lines` and `removed_lines`: the patch's `+` and `-` lines without the marker, one per line;
+  - `patch_missing`, `merge_from_main`, `instruction_text`;
+  - `pr_created_at`, `merged_at`.
+
+  464 rows repeat a (`pr_id`, `sha`, `filename`) key. AIDev has these duplicates (12,431 in
+  the whole table), and they are kept as they are.
+- **Missing patches** (aidev gotcha 3): 9,342 rows in 801 PRs, kept with empty text and
+  `patch_missing` true. They are:
+  - 1,679 renames;
+  - 1,458 removed files;
+  - 6,205 added or modified files. 4,432 of these are `.claude/skills/**` files, in 522 very large
+    commits.
+- **Merge-from-main commits:** 36,060 rows (`merge_from_main`, the rule of
+  `core.commits`, aidev gotcha 12) come from commits that merge the base branch in. Their diff is the base
+  branch's change, not the PR's. Only 13,249 of the 18,087 merged PRs
+  (3,405 repositories) have a row of their own.
+- **Not instruction text:** 13,630 rows (`instruction_text` false) are code or data
+  files inside the folders, mostly `.ts`, `.py`, `.json`, `.sh` and `.yaml` under `.claude/skills/**`.
+- **`added_rules(repo_id, after, before)`:** the rules a repository's **merged** PRs added and kept, for PRs
+  merged in [`after`, `before`). Only the PR's own instruction text counts: merge-from-main rows, code and
+  data files, and missing patches are skipped.
+  - **Items:** list, quote and checkbox markers are stripped. Headings, YAML front matter and lines with no
+    word are skipped. Lines over 200 characters are split at sentence ends.
+  - **Netting:** commits have no order. So within a PR and file, an item that is both added and removed is
+    dropped: a rule added then deleted cancels out, and so does a moved line. An item that a later PR in
+    the window removes from the same file is dropped too.
+  - **Window end:** `before` is capped at the end of the data (2026-03-31). 222 PRs
+    were merged after it, and later merges are only partly in v5.
+
+### Counts (measured at the pin, 2026-12-07)
+
+113,224 rows in 26,075 PRs and 5,062 repositories. 18,087 of the PRs were
+merged, in 3,715 repositories. 18,671 PRs have a row that is not
+from a merge-from-main commit. By status: modified 60,021, added 40,843, removed 9,726, renamed 2,634.
+
+**Against the feasibility count** (3,121 PRs in 830 repositories): no v5 scope reproduces it, and it is far
+smaller than the full count. It lies between the PRs created up to 2025-07 (2,310 PRs, 704 repositories) and
+up to 2025-08 (3,693 PRs, 1,223 repositories). So it was most likely taken on an earlier, shorter AIDev
+release. v5 runs to 2026-03, and most PRs come later: only 9,348 were created up to 2025-12. Other scopes,
+for reference:
+- the reviewed-PR cut (`core.commit_details`): 4,381 PRs in 1,259 repositories, 3,265 of them merged;
+- that cut without force-pushed PRs: 3,772 PRs in 1,120 repositories;
+- root-level files only (full table): 20,041 PRs.
+
+*Merged, own changes* counts merged PRs with at least one row of the kind, agent or month that is not from a
+merge-from-main commit.
+
+**Per file kind**
+
+| Kind | Rows | PRs | Repositories | Merged PRs | Merged, own changes |
+|---|---:|---:|---:|---:|---:|
+| `claude_md` | 27,300 | 12,842 | 2,903 | 8,690 | 6,663 |
+| `agents_md` | 16,968 | 8,112 | 1,865 | 5,316 | 3,592 |
+| `copilot_instructions` | 6,200 | 4,128 | 1,314 | 2,905 | 1,721 |
+| `claude_skills` | 43,716 | 3,855 | 684 | 2,534 | 1,795 |
+| `github_instructions` | 3,629 | 1,101 | 160 | 767 | 445 |
+| `claude_agents` | 10,653 | 1,070 | 274 | 697 | 521 |
+| `cursor_rules` | 2,571 | 781 | 237 | 522 | 291 |
+| `claude_rules` | 1,654 | 430 | 109 | 311 | 223 |
+| `gemini_md` | 277 | 207 | 109 | 127 | 91 |
+| `cursorrules` | 230 | 187 | 93 | 128 | 86 |
+| `windsurfrules` | 26 | 25 | 13 | 12 | 9 |
+
+**Per agent**
+
+| Agent | Rows | PRs | Repositories | Merged PRs | Merged, own changes |
+|---|---:|---:|---:|---:|---:|
+| `Claude_Code` | 89,596 | 16,881 | 3,265 | 11,580 | 9,047 |
+| `Copilot` | 12,678 | 5,653 | 1,516 | 4,089 | 2,481 |
+| `OpenAI_Codex` | 7,838 | 2,451 | 695 | 1,698 | 1,266 |
+| `Cursor` | 2,052 | 755 | 265 | 489 | 349 |
+| `Devin` | 961 | 282 | 35 | 191 | 78 |
+| `Google_Jules` | 99 | 53 | 24 | 40 | 28 |
+
+**Per month (month of `pr_created_at`)**
+
+| Month | Rows | PRs | Repositories | Merged PRs | Merged, own changes |
+|---|---:|---:|---:|---:|---:|
+| 2025-01 | 3 | 2 | 1 | 2 | 2 |
+| 2025-02 | 34 | 19 | 15 | 13 | 11 |
+| 2025-03 | 52 | 31 | 22 | 19 | 14 |
+| 2025-04 | 80 | 40 | 19 | 27 | 21 |
+| 2025-05 | 1,065 | 422 | 138 | 322 | 253 |
+| 2025-06 | 1,718 | 809 | 290 | 648 | 520 |
+| 2025-07 | 2,484 | 987 | 384 | 742 | 562 |
+| 2025-08 | 3,448 | 1,383 | 666 | 969 | 732 |
+| 2025-09 | 2,981 | 1,147 | 548 | 832 | 578 |
+| 2025-10 | 7,053 | 1,545 | 561 | 1,145 | 797 |
+| 2025-11 | 6,920 | 1,343 | 514 | 978 | 664 |
+| 2025-12 | 5,291 | 1,620 | 609 | 1,137 | 811 |
+| 2026-01 | 15,744 | 3,406 | 1,033 | 2,426 | 1,784 |
+| 2026-02 | 26,649 | 5,709 | 1,586 | 3,932 | 2,900 |
+| 2026-03 | 39,702 | 7,612 | 1,958 | 4,895 | 3,600 |
+
+### Caveats
+
+- **The files as they stood are not here.** Rows are changes made inside agent PRs only: human commits
+  outside agent PRs, and the file contents at a cutoff, are not in AIDev (aidev gotcha 4). The current
+  files come from the GitHub API (`core.github_files`).
+- **Claude Code dominates.** 16,881 of the PRs are Claude Code's, and `.claude/skills/**` alone has 43,716
+  rows. Report Claude Code and other agents separately.
+- **Order within a PR:** rows have no commit time (aidev gotcha 1). `added_rules` nets the changes within a
+  PR and orders PRs by merge time. Use `core.commits` when commit order matters.
+- **Lines are diff lines.** A rule reworded, or moved to another file, in the window shows as new.
+  Removals are netted only within the same file.

@@ -116,8 +116,9 @@ data before relying on them, and record the check in the README of the part that
 - **Evaluation** (RQ1): learn at T, score on human corrections after T, in repositories with at least 20
   human corrections before T. Coverage (later corrections matched by a rule, same area) and precision
   (rules matching a later correction), per rule budget, category, agent and repository size. Second
-  evaluation: agreement with the rules developers added to instruction files after T (3,121
-  instruction-file PRs in 830 repositories). Plus 50 rules rated by two teammates.
+  evaluation: agreement with the rules developers added to instruction files after T
+  (`core.instruction_files.added_rules`; 13,249 merged PRs in 3,405 repositories change these files
+  themselves). Plus 50 rules rated by two teammates.
 - **Baselines (same rule budget):** the repository's own instruction file at T; the most common themes
   across all repositories; an LLM-generated rules file (at most 200 repositories, ask first); the 15 most
   recent corrections, ungrouped.
