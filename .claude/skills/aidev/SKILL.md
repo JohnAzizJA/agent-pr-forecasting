@@ -114,10 +114,11 @@ covers only a small, outdated share of PRs; take task kind from the PR title and
    otherwise report with and without them. `core.pr_features` counts a linked issue only if the issue was
    created before the moment (the link itself stays undated).
 19. **The Claude model is only in commit trailers.** `pull_request.agent` says Claude Code, not which
-   model. About 95k Claude Code PRs carry a `Co-Authored-By: Claude <model> <noreply@anthropic.com>` (or
-   similar) trailer in `pr_commits.message`, with many raw spellings and some PRs mixing models. Read it
-   from `core.claude_model` (PRF-100), never parse trailers in a model; as a feature, use only commits
-   present at the prediction moment.
+   model. 95,645 of 138,094 Claude Code PRs name a model in a `Co-Authored-By: Claude <model>
+   <noreply@anthropic.com>` (or similar) trailer in `pr_commits.message`. There are 202 raw spellings,
+   3,477 PRs mix models, and before 2025-12 trailers name no model. People at Anthropic and people named
+   Claude also appear as co-authors. Read it from `core.claude_model` (PRF-100), never parse trailers in a
+   model; as a feature, use only `claude_model_at_first_code`.
 20. **Instruction-file changes are in the patches.** Changes to `AGENTS.md`, `CLAUDE.md`,
    `.claude/**`, `.github/copilot-instructions.md`, `.cursor/rules/**` and similar files appear as rows of
    `pr_commit_details` (3,121 PRs in 830 repositories, feasibility). Read them from

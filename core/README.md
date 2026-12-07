@@ -3,7 +3,8 @@
 Shared code for every model: AIDev access (`aidev`), settings (`config`), account groups (`accounts`),
 the base table (`base_table`), repository history features (`history`), the prediction contract
 (`prediction`), commit order (`commits`), cumulative diffs and comment hunks (`hunks`), text
-embeddings (`embeddings`), prediction moments (`moments`), shared PR features (`pr_features`), metrics and experiment tracking.
+embeddings (`embeddings`), prediction moments (`moments`), shared PR features (`pr_features`), the Claude model of
+Claude Code PRs (`claude_model`), metrics and experiment tracking.
 Models import from here and never from each other.
 ## Base table
 
@@ -623,3 +624,265 @@ with no `pr_commit_details` row (`size_complete` false).
   counts only if it happened before the moment, on a PR created before the PR's own. It is 0 when no
   earlier PR was corrected and NULL when the repository has no earlier PR. Earlier PRs include force-pushed
   ones, so pass corrections for all of `pull_request`.
+
+## Claude model
+
+Which Claude model wrote each Claude Code PR (`core.claude_model`, `data/interim/claude_model.parquet`),
+read once from the `Co-Authored-By:` trailers in `pr_commits.message`. No part parses trailers itself.
+
+```bash
+uv run python -m core.claude_model   # after core.moments (about 2 s)
+```
+
+- **Rows:** one per Claude Code base-table PR. Two views:
+  - all commits: `claude_model`, `n_commits_with_trailer`, `mixed`, for descriptive scorecards;
+  - commits present at the first-code moment (`core.moments`, `position <= code_position`):
+    `claude_model_at_first_code`, `n_commits_with_trailer_at_first_code`, `mixed_at_first_code`, for use
+    as a feature. NULL for PRs with no first-code moment.
+- **Variant:** a trailer line that mentions Claude or Anthropic, after the colon, lowercased, runs of
+  whitespace collapsed. `normalise()` maps it with the rules in `core/src/core/claude_model.py`:
+  - a family (opus, sonnet, haiku, fable) and a version in either order give `<family>-<version>`, e.g.
+    `opus-4.6`. Notes such as "1M context" or "thinking" are dropped.
+  - Claude with no model named (`Claude <noreply@anthropic.com>`, `claude[bot]`, a renamed persona at
+    Claude's no-reply address) gives `unspecified`. So does a family with no version (`claude sonnet`,
+    `claude opus`: 17 commits).
+  - Claude Code running another vendor's model (`Claude (glm-4.7)`, `kimi k2.5`) gives `non_claude`.
+  - Not Claude: people whose name only starts with "claude", people at Anthropic with their own address,
+    and claude-flow helper agents. These do not count as trailers.
+- **PR value:**
+  - `claude_model` is the named model on the most commits; a tie goes to the later commit.
+  - It is `unspecified` when the trailers name no model, and NULL when there is no Claude trailer.
+  - `mixed` means more than one named model (`unspecified` does not count). Mixed PRs are kept and
+    flagged, never dropped.
+
+### Counts (measured at the pin, 2026-12-07)
+
+138,094 Claude Code PRs:
+- 123,208 (89.2%) have a Claude trailer, and
+  95,645 (69.3%) name a model.
+- 3,477 are mixed.
+- At the first-code moment: 115,774 have a Claude trailer, 179 are
+  mixed, and the model differs from the all-commits view for 9,122.
+
+| Model | PRs (all commits) | of them mixed | PRs (at first code) |
+|---|---:|---:|---:|
+| `opus-4.6` | 59,086 | 1,725 | 55,743 |
+| `unspecified` | 27,563 | 0 | 25,843 |
+| `opus-4.5` | 23,334 | 821 | 21,622 |
+| `sonnet-4.6` | 7,793 | 576 | 7,168 |
+| `sonnet-4.5` | 4,238 | 205 | 4,004 |
+| `haiku-4.5` | 879 | 65 | 1,182 |
+| `sonnet-4` | 172 | 8 | 153 |
+| `opus-4.7` | 62 | 46 | 11 |
+| `opus-4.8` | 27 | 21 | 4 |
+| `opus-4` | 25 | 4 | 20 |
+| `non_claude` | 12 | 1 | 12 |
+| `opus-4.1` | 10 | 2 | 8 |
+| `fable-5` | 7 | 3 | 4 |
+
+**PRs per month** (month of the PR's `created_at`, all-commits view; models with fewer than 100 PRs are
+in *other*):
+
+| Month | `opus-4.6` | `unspecified` | `opus-4.5` | `sonnet-4.6` | `sonnet-4.5` | `haiku-4.5` | `sonnet-4` | other |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2025-02 | 0 | 20 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 2025-03 | 0 | 198 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 2025-04 | 0 | 211 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 2025-05 | 0 | 378 | 1 | 0 | 0 | 0 | 0 | 0 |
+| 2025-06 | 0 | 1,753 | 1 | 0 | 0 | 0 | 0 | 10 |
+| 2025-07 | 1 | 3,024 | 0 | 0 | 0 | 0 | 0 | 7 |
+| 2025-08 | 1 | 3,353 | 1 | 0 | 1 | 0 | 0 | 4 |
+| 2025-09 | 1 | 2,959 | 2 | 0 | 2 | 0 | 0 | 1 |
+| 2025-10 | 1 | 4,638 | 3 | 0 | 0 | 0 | 0 | 1 |
+| 2025-11 | 2 | 4,865 | 12 | 2 | 2 | 0 | 0 | 2 |
+| 2025-12 | 8 | 2,853 | 4,919 | 0 | 894 | 100 | 12 | 5 |
+| 2026-01 | 47 | 1,423 | 13,757 | 4 | 1,582 | 361 | 17 | 13 |
+| 2026-02 | 19,835 | 1,188 | 4,177 | 1,863 | 1,451 | 223 | 10 | 35 |
+| 2026-03 | 39,190 | 700 | 461 | 5,924 | 306 | 195 | 133 | 65 |
+
+### Caveats
+
+- **Trailers are free text,** written by each user's Claude Code version and settings.
+  - Before 2025-12 almost every trailer is the generic `Claude <noreply@anthropic.com>`: Claude Code began
+    naming the model then. So `unspecified` mostly means an earlier PR, not an unknown model. Compare
+    models only from 2025-12 on.
+  - 24 PRs created before 2025-12, most merged within days, name models that appear only later
+    (`opus-4.7`, `opus-4.8`, `fable-5`). 16 of them still do in the first-code view. So their commits as
+    AIDev holds them were written later than their place in the PR: the branch was likely rewritten with
+    no force-push event, so the v5 commit list is the later one (aidev gotcha 2). They are kept as written.
+    Such PRs can only be found when the model is newer than the PR. The same issue affects
+    `core.commits` and `core.moments` beyond this table.
+- **Two models in one commit:** 906 commits in 177 PRs name two different models in one message. They
+  make the PR `mixed`.
+- **Which view to use:** use the first-code view for features. A model can change after the first-code
+  moment, e.g. Haiku on early commits and Opus later: `haiku-4.5` leads more PRs at first code than over
+  all commits.
+- **Other agents:** trailers on other agents' PRs (humans using Claude alongside them) are not read. This
+  table covers Claude Code PRs only.
+
+<details>
+<summary>Every trailer variant found in Claude Code PRs (202), with its model, commits and PRs</summary>
+
+People's names and private addresses are masked with `…` (`public_variant()`). Variants that are the same
+once masked are counted together (the *variants* column). PRs are summed over variants, so a PR with two
+variants counts twice.
+
+| Variant | Model | Variants | Commits | PRs |
+|---|---|---:|---:|---:|
+| claude opus 4.6 &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 135,335 | 41,199 |
+| claude &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 89,191 | 28,315 |
+| claude opus 4.5 &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 87,374 | 23,890 |
+| claude opus 4.6 (1m context) &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 62,294 | 19,846 |
+| claude sonnet 4.6 &lt;noreply@anthropic.com&gt; | `sonnet-4.6` | 1 | 28,292 | 8,550 |
+| claude sonnet 4.5 &lt;noreply@anthropic.com&gt; | `sonnet-4.5` | 1 | 13,024 | 4,692 |
+| claude haiku 4.5 &lt;noreply@anthropic.com&gt; | `haiku-4.5` | 1 | 2,369 | 1,409 |
+| claude sonnet 4.6 (1m context) &lt;noreply@anthropic.com&gt; | `sonnet-4.6` | 1 | 769 | 272 |
+| claude opus 4.7 (1m context) &lt;noreply@anthropic.com&gt; | `opus-4.7` | 1 | 486 | 101 |
+| claude sonnet 4.5 (1m context) &lt;noreply@anthropic.com&gt; | `sonnet-4.5` | 1 | 376 | 131 |
+| claude sonnet 4 &lt;noreply@anthropic.com&gt; | `sonnet-4` | 1 | 316 | 182 |
+| claude-flow &lt;…@…&gt; | `unspecified` | 1 | 242 | 17 |
+| claude opus 4.8 (1m context) &lt;noreply@anthropic.com&gt; | `opus-4.8` | 1 | 194 | 32 |
+| claude &lt;claude@anthropic.com&gt; | `unspecified` | 1 | 175 | 71 |
+| claude | `unspecified` | 1 | 173 | 49 |
+| codex sonnet 4.6 &lt;noreply@anthropic.com&gt; | `sonnet-4.6` | 1 | 126 | 4 |
+| claude code &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 117 | 50 |
+| ai … agent &lt;noreply@anthropic.com&gt; | `unspecified` | 2 | 115 | 58 |
+| claude opus 4.7 &lt;noreply@anthropic.com&gt; | `opus-4.7` | 1 | 110 | 35 |
+| claude[bot] &lt;41898282+claude[bot]@users.noreply.github.com&gt; | `unspecified` | 1 | 90 | 37 |
+| claude fable 5 &lt;noreply@anthropic.com&gt; | `fable-5` | 1 | 71 | 23 |
+| claude opus 4.8 &lt;noreply@anthropic.com&gt; | `opus-4.8` | 1 | 71 | 21 |
+| claude[bot] &lt;209825114+claude[bot]@users.noreply.github.com&gt; | `unspecified` | 1 | 71 | 43 |
+| claude code | `unspecified` | 1 | 69 | 30 |
+| … (claude opus 4.6) &lt;noreply@anthropic.com&gt; | `opus-4.6` | 2 | 66 | 6 |
+| … &lt;noreply@anthropic.com&gt; | `unspecified` | 17 | 58 | 27 |
+| claude opus 4 &lt;noreply@anthropic.com&gt; | `opus-4` | 1 | 54 | 28 |
+| claude &lt;noreply@anthropic.com) | `unspecified` | 1 | 51 | 21 |
+| claude &lt;no-reply@anthropic.com&gt; | `unspecified` | 1 | 47 | 31 |
+| claude (claude-opus-4-5-alan) &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 41 | 4 |
+| claude &lt;noreply@anthropic.com&gt; via … &lt;…@…&gt; | `unspecified` | 1 | 41 | 26 |
+| claude code 2.1.63 / claude opus 4.6 &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 41 | 10 |
+| claude (…) &lt;noreply@anthropic.com&gt; | `opus-4.5` | 2 | 39 | 4 |
+| claude-flow &lt;noreply@…&gt; | `unspecified` | 1 | 36 | 10 |
+| claude opus 4.6 | `opus-4.6` | 1 | 32 | 16 |
+| claude opus 4.1 &lt;noreply@anthropic.com&gt; | `opus-4.1` | 1 | 31 | 12 |
+| claude (claude-opus-4-5) &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 21 | 17 |
+| claude (claude-opus-4-6) &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 17 | 14 |
+| claude bot &lt;…@…&gt; | `unspecified` | 1 | 17 | 4 |
+| mastra code (anthropic/claude-opus-4-6) &lt;noreply@…&gt; | `opus-4.6` | 1 | 17 | 5 |
+| claude (glm-4.7) &lt;noreply@anthropic.com&gt; | `non_claude` | 1 | 16 | 4 |
+| claude &lt;…&gt; | `unspecified` | 1 | 16 | 11 |
+| claude (claude-4.6-opus) &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 14 | 3 |
+| claude (gemini-claude-opus-4-5-thinking) &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 12 | 5 |
+| … (claude opus 4.6, 1m context) &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 12 | 4 |
+| aider (claude-sonnet-4-5) &lt;…@…&gt; | `sonnet-4.5` | 1 | 11 | 1 |
+| claude &lt;claude@users.noreply.github.com&gt; | `unspecified` | 1 | 11 | 5 |
+| claude (claude-opus-4-5-thinking) &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 10 | 1 |
+| claude &lt;…@…&gt; | `unspecified` | 4 | 10 | 7 |
+| claude (claude-sonnet-4-5) &lt;noreply@anthropic.com&gt; | `sonnet-4.5` | 1 | 9 | 5 |
+| claude code 2.1.81 / claude opus 4.6 &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 8 | 3 |
+| claude code &lt;claude-code@anthropic.com&gt; | `unspecified` | 1 | 8 | 8 |
+| claude opus 4.6 […🐾] | `opus-4.6` | 1 | 8 | 6 |
+| claude (claude-sonnet) &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 7 | 6 |
+| claude code &lt;claude@anthropic.com&gt; | `unspecified` | 1 | 7 | 4 |
+| claude code opus 4.6 &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 7 | 7 |
+| claude opus 5 (1m context) &lt;noreply@anthropic.com&gt; | `opus-5` | 1 | 7 | 2 |
+| claude sonnet 4.6 | `sonnet-4.6` | 1 | 7 | 5 |
+| claude sonnet &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 7 | 5 |
+| assistant &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 6 | 3 |
+| claude (…) &lt;noreply@anthropic.com&gt; | `sonnet-4` | 1 | 6 | 3 |
+| claude (…) &lt;noreply@anthropic.com&gt; | `unspecified` | 4 | 6 | 6 |
+| claude &lt;claude@…&gt; | `unspecified` | 1 | 5 | 2 |
+| claude noreply@anthropic.com | `unspecified` | 1 | 5 | 5 |
+| claude opus 4.6 (1m context) | `opus-4.6` | 1 | 5 | 3 |
+| claude opus 4.6 🐾 | `opus-4.6` | 1 | 5 | 3 |
+| claude sonnet 4.5 &lt;noreply@anthropic.com) | `sonnet-4.5` | 1 | 5 | 3 |
+| … claude code &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 5 | 3 |
+| … with claude code | `unspecified` | 1 | 5 | 1 |
+| claude (opus 4.6) &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 4 | 1 |
+| claude (…) &lt;claude@…&gt; | `unspecified` | 1 | 4 | 4 |
+| claude &lt;…@anthropic.com&gt; | `unspecified` | 1 | 4 | 2 |
+| claude code (…, …) &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 4 | 1 |
+| claude code 2.1.161 / claude opus 4.7 &lt;noreply@anthropic.com&gt; | `opus-4.7` | 1 | 4 | 1 |
+| claude code &lt;…@…&gt; | `unspecified` | 1 | 4 | 2 |
+| claude opus 4.5 (claude-opus-4-5-20251101) &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 4 | 2 |
+| claude opus 4.6 &lt;noreply@anthropic.com&gt; […] | `opus-4.6` | 1 | 4 | 1 |
+| claude sonnet 4.5 | `sonnet-4.5` | 1 | 4 | 4 |
+| claude (claude opus 4.5) &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 3 | 1 |
+| claude (claude-fudge-eap-cc) &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 3 | 1 |
+| claude (mimo-v2-flash) &lt;noreply@anthropic.com&gt; | `non_claude` | 1 | 3 | 2 |
+| claude ai … &lt;…@…&gt; | `unspecified` | 1 | 3 | 3 |
+| claude code (claude-opus-4-6) &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 3 | 3 |
+| claude opus 4.5… | `opus-4.5` | 1 | 3 | 3 |
+| claude sonnet 4.6 running under … &lt;noreply@anthropic.com&gt; | `sonnet-4.6` | 1 | 3 | 2 |
+| claude sonnet 5 &lt;noreply@anthropic.com&gt; | `sonnet-5` | 1 | 3 | 3 |
+| ai assistant &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 2 | 2 |
+| claude (kimi-k2.5) &lt;noreply@anthropic.com&gt; | `non_claude` | 1 | 2 | 2 |
+| claude (… bot) &lt;…@users.noreply.github.com&gt; | `unspecified` | 1 | 2 | 1 |
+| claude code noreply@anthropic.com | `unspecified` | 1 | 2 | 2 |
+| claude gpt-5.3 […🐾] | `non_claude` | 1 | 2 | 2 |
+| claude haiku &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 2 | 2 |
+| claude latest model &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 2 | 1 |
+| claude opus 4.6 (1m context, extended thinking) &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 2 | 1 |
+| claude opus 4.6 (claude …) &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 2 | 1 |
+| claude opus 4.6 (…) &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 2 | 1 |
+| claude opus 4.6 &lt;[…]&gt; | `opus-4.6` | 1 | 2 | 1 |
+| claude opus 4.6 &lt;noreply@example.com&gt; | `opus-4.6` | 1 | 2 | 1 |
+| claude sonnet 4.6 &lt;…@…&gt; | `sonnet-4.6` | 1 | 2 | 1 |
+| claude worker &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 2 | 2 |
+| claude … &lt;…@…&gt; | `unspecified` | 1 | 2 | 2 |
+| codex &lt;noreply@anthropic.com&gt; | `non_claude` | 1 | 2 | 1 |
+| gemini &lt;noreply@anthropic.com&gt; | `non_claude` | 1 | 2 | 1 |
+| ·claude·opus·4.6·(1m·context)·&lt;noreply@anthropic.com&gt;␊ | `opus-4.6` | 1 | 2 | 2 |
+| … (…) &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 2 | 2 |
+| claude &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 1 | 1 |
+| claude (anthropic ai assistant) &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 1 | 1 |
+| claude (anthropic ai) | `unspecified` | 1 | 1 | 1 |
+| claude (anthropic) | `unspecified` | 1 | 1 | 1 |
+| claude (anthropic/claude-opus-4-5) &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 1 | 1 |
+| claude (claude-haiku-4-5) &lt;noreply@anthropic.com&gt; | `haiku-4.5` | 1 | 1 | 1 |
+| claude (claude-opus-4.5) &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 1 | 1 |
+| claude (claude-sonnet-4-6) &lt;noreply@anthropic.com&gt; | `sonnet-4.6` | 1 | 1 | 1 |
+| claude (claude-sonnet-4.5) &lt;noreply@anthropic.com&gt; | `sonnet-4.5` | 1 | 1 | 1 |
+| claude (glm-5) &lt;noreply@anthropic.com&gt; | `non_claude` | 1 | 1 | 1 |
+| claude (kimi-k2.5) | `non_claude` | 1 | 1 | 1 |
+| claude (minimax-m2.1) &lt;noreply@anthropic.com&gt; | `non_claude` | 1 | 1 | 1 |
+| claude (via … ai assistant) &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 1 | 1 |
+| claude (… v3.0) &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 1 | 1 |
+| claude (…) &lt;noreply@anthropic.com&gt; | `sonnet-4.5` | 1 | 1 | 1 |
+| claude 4.6 (opus) | `opus-4.6` | 1 | 1 | 1 |
+| claude &lt;81847+claude@users.noreply.github.com&gt; | `unspecified` | 1 | 1 | 1 |
+| claude &lt;claude-opus-4-5-20251101@anthropic.com&gt; | `opus-4.5` | 1 | 1 | 1 |
+| claude &lt;noreply@anthropic.com&gt; […] | `unspecified` | 1 | 1 | 1 |
+| claude &lt;noreply@anthropic.com&gt; … &lt;…@users.noreply.github.com&gt; | `unspecified` | 1 | 1 | 1 |
+| claude &lt;noreply@anthropic.com&gt;" | `unspecified` | 1 | 1 | 1 |
+| claude &lt;noreply@anthropic.com&gt;") | `unspecified` | 1 | 1 | 1 |
+| claude &lt;noreply@anthropic.com&gt;# …. … | `unspecified` | 1 | 1 | 1 |
+| claude autonomous agent &lt;claude-code@anthropic.com&gt; | `unspecified` | 1 | 1 | 1 |
+| claude claude-opus-4-5-20251101 | `opus-4.5` | 1 | 1 | 1 |
+| claude claude-opus-4-6 20250627 &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 1 | 1 |
+| claude code &lt;noreply@…&gt; | `unspecified` | 1 | 1 | 1 |
+| claude code &lt;…&gt; | `unspecified` | 1 | 1 | 1 |
+| claude code assistant | `unspecified` | 1 | 1 | 1 |
+| claude opus | `unspecified` | 1 | 1 | 1 |
+| claude opus 4 (1m context) &lt;noreply@anthropic.com&gt; | `opus-4` | 1 | 1 | 1 |
+| claude opus 4.5 (1m context) &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 1 | 1 |
+| claude opus 4.5 (thinking) &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 1 | 1 |
+| claude opus 4.5 (via claude code) | `opus-4.5` | 1 | 1 | 1 |
+| claude opus 4.5 &lt;noreply@anthropic.com | `opus-4.5` | 1 | 1 | 1 |
+| claude opus 4.6 &lt;noreply@anthropic.com&gt;" | `opus-4.6` | 1 | 1 | 1 |
+| claude opus 4.6 noreply@anthropic.com | `opus-4.6` | 1 | 1 | 1 |
+| claude sonnet 4.5 &lt;noreply@…&gt; | `sonnet-4.5` | 1 | 1 | 1 |
+| claude … 4.6 &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 1 | 1 |
+| claude-opus-4-6 | `opus-4.6` | 1 | 1 | 1 |
+| claude-opus-4-6 (…) &lt;noreply@anthropic.com&gt; | `opus-4.6` | 1 | 1 | 1 |
+| claude-sonnet-4-6 &lt;noreply@anthropic.com&gt; | `sonnet-4.6` | 1 | 1 | 1 |
+| cursor (claude-4) | `unspecified` | 1 | 1 | 1 |
+| kimi … &lt;noreply@anthropic.com&gt; | `non_claude` | 1 | 1 | 1 |
+| ·claude·sonnet·4.6·&lt;noreply@anthropic.com&gt;␊ | `sonnet-4.6` | 1 | 1 | 1 |
+| … & claude opus 4.5 &lt;noreply@anthropic.com&gt; | `opus-4.5` | 1 | 1 | 1 |
+| …, … &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 1 | 1 |
+| …, …, … &lt;noreply@anthropic.com&gt; | `unspecified` | 1 | 1 | 1 |
+| …@… | `unspecified` | 1 | 1 | 1 |
+| *not Claude: people and claude-flow helper agents* | none | 23 | 47 | 39 |
+
+</details>

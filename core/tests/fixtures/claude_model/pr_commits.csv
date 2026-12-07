@@ -1,0 +1,40 @@
+pr_id,sha,message
+1,a1,"Fix the parser
+
+Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>"
+1,a2,"Add tests
+
+co-authored-by:   Claude Opus 4.6 (1M context) <noreply@anthropic.com>"
+2,b1,"Plain commit with no trailer"
+3,c1,"Start
+
+Co-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>"
+3,c2,"Continue
+
+Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>"
+3,c3,"Finish
+
+Co-Authored-By: Claude Sonnet 4.6 (1M context) <noreply@anthropic.com>"
+4,d1,"Start
+
+Co-Authored-By: Claude <noreply@anthropic.com>"
+4,d2,"Finish
+
+Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>
+Co-Authored-By: Claude <noreply@anthropic.com>"
+5,e1,"Pair work
+
+Co-authored-by: Jane Doe <jane@anthropic.com>
+Co-authored-by: claudette <1+claudette@users.noreply.github.com>"
+6,f1,"Copilot PR
+
+Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>"
+7,g1,"No first-code moment
+
+Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>"
+8,h1,"Opus first
+
+Co-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>"
+8,h2,"Sonnet later
+
+Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>"
