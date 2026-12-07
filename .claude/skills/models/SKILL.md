@@ -227,8 +227,11 @@ Built only on a finished core, on the 314 already-mined repositories.
   their PR ids; pass `split.name` to `core.tracking`. Time validation and test each cover only about 17
   days at the end of the data, so a label with an observation window is censored most in test; Google
   Jules has under 100 PRs in time validation and test. Sizes: `core/README.md`.
-- The Claude model behind a Claude Code PR comes from `core.claude_model` (commit trailers, about 95k
-  PRs). As a feature, use only commits present at the prediction moment.
+- The Claude model behind a Claude Code PR comes from `core.claude_model` (commit trailers: 95,645 of
+  138,094 Claude Code PRs name a model, 3,477 are mixed). As a feature, use `claude_model_at_first_code`
+  (commits present at the first-code moment); `claude_model` (all commits) is for descriptive scorecards
+  only. Models are named only from 2025-12 on; before that nearly every trailer is `unspecified`, so
+  compare models within 2025-12 to 2026-03.
 - Check label quality by hand on about 50 cases before training; record the agreement rate.
 - Report the label rate overall, per agent and per repository size; a model is only as good as its label.
 - Error analysis on about 30 cases after evaluation: what the model gets wrong and why.

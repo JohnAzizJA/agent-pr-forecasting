@@ -105,6 +105,8 @@ class InterimPaths:
     moments_steps: Path
     pr_features: Path
     pr_features_steps: Path
+    claude_model: Path
+    claude_model_steps: Path
 
 
 @dataclass(frozen=True)
@@ -183,6 +185,8 @@ def interim_paths(data_dir: Path) -> InterimPaths:
         moments_steps=interim / "moments_steps.json",
         pr_features=interim / "pr_features.parquet",
         pr_features_steps=interim / "pr_features_steps.json",
+        claude_model=interim / "claude_model.parquet",
+        claude_model_steps=interim / "claude_model_steps.json",
     )
 
 
