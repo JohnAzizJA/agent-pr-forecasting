@@ -17,14 +17,19 @@ this skill is the summary.
   it, the agent, the author, and the repository's history from earlier PRs. No code features.
 - **First-code moment** (called "PR open" before 2026-12-06; decided 2026-11-26): the moment the PR first
   has code and is ready for review, not `created_at`:
-  - PRs that started as drafts: the `ready_for_review` time.
-  - PRs whose code arrives after open (28.9% of base-table PRs, nearly all Copilot "Initial plan" PRs):
-    just before the `time_before` of the first commit with changed lines, excluding that bounding event.
-  - Otherwise: `created_at`.
-  - PRs with no upper bound, or that never show code in `pr_commit_details`, are excluded and counted.
+  - PRs that opened as drafts (a `ready_for_review` with no `convert_to_draft` before it) with code before
+    it was marked ready: the `ready_for_review` time (`ready_for_review`).
+  - Drafts marked ready before any code: when the code arrives, as below (`code_after_ready_for_review`,
+    counted apart).
+  - PRs whose code arrives after open (nearly all Copilot "Initial plan" PRs): just before the
+    `time_before` of the first commit with changed lines, excluding that bounding event (`code_after_open`).
+  - Otherwise: `created_at` (`created_at`).
+  - PRs with no upper bound (`no_upper_bound`, 194), or that never show code in `pr_commit_details`
+    (`no_code`, 10,250), are excluded and counted.
 
-  This moves the moment for 111,074 of 316,049 base-table PRs (35.1%; 98.4% of Copilot's). Counts per
-  agent: the `aidev` skill, gotcha 16.
+  305,605 of 316,049 base-table PRs have a first-code moment; it differs from `created_at` for 100,342
+  (31.7%; 82,800 of Copilot's 93,106). Counts per rule and agent: `core/README.md`. Code features count only
+  the commits present at the moment (`moments.code_position`), never the snapshot size.
 - Shared PR features at both moments are built once in `core.pr_features`
   (`data/interim/pr_features.parquet`). A model adds only its own features on top; it never rebuilds them.
 

@@ -3,7 +3,7 @@
 Shared code for every model: AIDev access (`aidev`), settings (`config`), account groups (`accounts`),
 the base table (`base_table`), repository history features (`history`), the prediction contract
 (`prediction`), commit order (`commits`), cumulative diffs and comment hunks (`hunks`), text
-embeddings (`embeddings`), metrics and experiment tracking.
+embeddings (`embeddings`), prediction moments (`moments`), shared PR features (`pr_features`), metrics and experiment tracking.
 Models import from here and never from each other.
 ## Base table
 
@@ -456,7 +456,7 @@ from core import aidev, history
 con = aidev.connect(tables=history.TABLES)
 # The model creates three inputs in `con`:
 #   prs(pr_id, as_of)         its PRs and prediction moment (as_of NULL = the PR's created_at)
-#   files(pr_id, filename)    the files of each PR it scores (at PR open: the first commit's files)
+#   files(pr_id, filename)    the files of each PR it scores (at the first-code moment: the commits present then, `core.moments`)
 #   rework(pr_id, reworked)   optional: a PR-level outcome label (the forecast's whether label),
 #                             for the earlier outcome rate; the names predate the forecast
 coverage = history.build(con, "prs", "files", "rework")
@@ -525,3 +525,101 @@ characters) in 39.4 s, **51 texts per second**, on a Windows laptop CPU (Intel, 
 from PyPI, a CPU build on Windows and macOS, a CUDA build on Linux, which still runs on CPU here). At that rate the ~123k corpus corrections take
 about **40 minutes** once; later runs read them from the cache. Long texts dominate the time and AI-reviewer comments
 are often long, so human corrections likely go faster.
+
+## Prediction moments and shared PR features
+
+Two moments per base-table PR, computed once (`core.moments`, `data/interim/moments.parquet`), and the
+features every model shares at each of them (`core.pr_features`, `data/interim/pr_features.parquet`). A
+model adds only its own features on top and never rebuilds these.
+
+```bash
+uv run python -m core.moments       # after core.base_table and core.commits (under a second)
+uv run python -m core.pr_features   # after core.moments (about 5 s)
+```
+
+```python
+from core import pr_features
+
+pr_features.build(con)  # earlier_correction_rate NULL
+pr_features.build(con, "corrections")  # a table or view (pr_id, created_at) from core.corpus
+pr_features.register(con, path)  # the view pr_features over the saved table
+```
+
+- **Task moment:** `created_at`. **First-code moment:** when the PR first has code and is ready for
+  review (rules in `core/src/core/moments.py`, definition in the `models` skill). A commit has code when
+  its `commit_stats` additions plus deletions are above 0. The moment is exclusive: features use only what
+  happened strictly before it.
+- **`moments` columns:** `pr_id`, `agent`, `task_moment`, `first_code_moment`, `moment_rule`, `exclusion`,
+  `code_position` (the last commit present at the first-code moment: every commit placed before a dated
+  event at or before it, and at least the first commit with code).
+- **`pr_features`:** one row per PR and moment (`task` for every PR, `first_code` for PRs with that
+  moment), with `moment_time`, and:
+  - task text: `title_length`, `body_length`, `has_checklist`, `has_code_block`, `mentions_tests`
+    (title and body), `linked_issues`, `linked_issue_title_length`, `linked_issue_body_length`;
+  - `agent`;
+  - author: `author_account_age_days` (at the moment), `author_followers`, `author_earlier_prs_in_repo`;
+  - repository: `repo_earlier_prs`, `earlier_corrected_prs`, `earlier_correction_rate` (the corpus hook);
+  - first-code rows only (NULL on task rows): `commits`, `additions`, `deletions`, `files`, `test_files`,
+    `file_types` (distinct extensions), `directories` (distinct top-level folders, the root counts as one),
+    `size_complete` (false when a present commit has no row in `pr_commit_details`).
+  Earlier PRs are those of the same repository created strictly before the PR's own `created_at`, from all
+  of `pull_request` (force-pushed PRs included: they existed). Size comes only from the commits present at
+  the moment, never from the base table's snapshot size.
+
+### Counts (measured at the pin, 2026-12-07)
+
+316,049 base-table PRs; 305,605 (96.7%) have a first-code moment, and it differs from `created_at` for
+100,342 (31.7%).
+
+| Agent | PRs | `created_at` | `ready_for_review` | `code_after_open` | `code_after_ready_for_review` | `no_code` | `no_upper_bound` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Claude_Code | 138,094 | 129,989 | 6,440 | 253 | 11 | 1,393 | 8 |
+| Copilot | 93,106 | 1,530 | 57,843 | 22,974 | 1,983 | 8,594 | 182 |
+| OpenAI_Codex | 58,940 | 56,583 | 2,235 | 45 | 1 | 74 | 2 |
+| Cursor | 11,872 | 6,464 | 5,257 | 9 | 2 | 138 | 2 |
+| Devin | 10,699 | 9,352 | 1,319 | 4 | 0 | 24 | 0 |
+| Google_Jules | 3,338 | 1,345 | 1,962 | 3 | 1 | 27 | 0 |
+| **All** | **316,049** | **205,263** | **75,056** | **23,288** | **1,998** | **10,250** | **194** |
+
+- `ready_for_review`: opened as a draft (a `ready_for_review` with no `convert_to_draft` before it) with
+  code before it was marked ready. `code_after_ready_for_review`: a draft marked ready before any code; the
+  moment is when the code arrives. `code_after_open`: code pushed after open (Copilot "Initial plan").
+- `no_code` (excluded): 1,186 PRs have no `pr_commit_details` rows, 9,064 have rows but no changed lines.
+  `no_upper_bound` (excluded): no dated timeline event after the first commit with code.
+
+**Feature rows:** 316,049 task rows and 305,605 first-code rows. At the first-code moment the size is
+smaller than the snapshot size for 39.2% of PRs (Claude_Code 48.9%, Devin 55.1%, Copilot 31.2%), and never
+larger; median additions 69 against 112 in the snapshot. Part of that gap is the conservative cut below
+(commits of unknown time at open), not growth after open. 553 first-code rows (0.2%) have a present commit
+with no `pr_commit_details` row (`size_complete` false).
+
+### Caveats
+
+- **Title and body are the v5 snapshot**, not the text at open (the `aidev` skill, gotcha 17): 97,063
+  base-table PRs (30.7%) were renamed after open: Copilot 83,373 of 93,106, Claude_Code 7,685,
+  OpenAI_Codex 3,073, Cursor 1,842, Devin 984, Google_Jules 106. Report text features with and without
+  title and body. A "renamed" flag is not a feature: the rename happens after open.
+- **Linked issues** count an issue only if it was created strictly before the moment. Links themselves are
+  undated (timeline links may be made after open), so this bounds the issue, not the link. PRs with a link
+  to an issue created before open: 43,157 through the body, 14,844 through the timeline (51,701 PRs in
+  all); 7,932 PRs link only issues created at or after open, which do not count.
+- **Author:** `followers` is a snapshot value (all_user has no history). The author's account is unknown
+  for every Copilot PR (the `Copilot` account is not in `all_user`) and for 176 other task rows, so
+  `author_account_age_days` and `author_followers` are NULL there; within-agent results are unaffected.
+- **Commits of unknown time at open:** for a `created_at` PR, only commits placed before a dated event at
+  or before open count, plus the first commit with code. Commits that come before the first dated event
+  after open may have been pushed before or after open, so they are left out: 45,319 of the 205,263
+  `created_at` PRs have such commits, and their first-code size is a lower bound. Models that need the full
+  size at open should treat these PRs apart.
+- **Merges from main** count as code and as size (`commit_stats` cannot separate them, aidev gotcha 12): a
+  merge-from-main commit is present at the moment for 6,903 first-code rows.
+- **Drafts never marked ready** have no `ready_for_review` event, so they fall under `code_after_open` or
+  `created_at`: their moment is when the code arrived, not when they were ready.
+- **`author_earlier_prs_in_repo`** counts PRs by the PR's `user`: for Copilot that is the Copilot account,
+  and for Devin and Jules their bot accounts, so it counts the agent's earlier PRs there, not the human's.
+- **Copilot rewrites its body while it works** (progress checklists with `- [x]`), so `has_checklist` and
+  `mentions_tests` lean on the snapshot most for Copilot.
+- **Correction rate:** NULL until `core.corpus` exists; pass its corrections to `build()`. A correction
+  counts only if it happened before the moment, on a PR created before the PR's own. It is 0 when no
+  earlier PR was corrected and NULL when the repository has no earlier PR. Earlier PRs include force-pushed
+  ones, so pass corrections for all of `pull_request`.

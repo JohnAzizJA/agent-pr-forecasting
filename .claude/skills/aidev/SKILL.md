@@ -101,16 +101,18 @@ covers only a small, outdated share of PRs; take task kind from the PR title and
 16. **Many PRs are empty at open.** 28.9% of base-table PRs (91,217) have no changed lines in their first
    commit, mostly Copilot (90,258 of its 93,106: an "Initial plan" commit, with the code pushed later),
    and 25.1% start as drafts. Code features use the first-code moment (`core.moments`), not `created_at`: the
-   `ready_for_review` time for drafts; just before the `time_before` of the first commit with changed
+   `ready_for_review` time for drafts with code before it (drafts marked ready before any code: when the
+   code arrives); just before the `time_before` of the first commit with changed
    lines when code arrives after open; otherwise PR open. PRs with no upper bound or no code in
    `pr_commit_details` are excluded and counted. Definition: the `models` skill.
-17. **Title and body are as of the v5 snapshot, not as of open.** 97,287 base-table PRs were renamed after
-   open (83,386 of 93,106 Copilot PRs), and the `renamed` event's `message` is null, so the old title is
-   lost. Count renamed PRs and report text features with and without title and body.
+17. **Title and body are as of the v5 snapshot, not as of open.** 97,063 base-table PRs were renamed after
+   open (83,373 of 93,106 Copilot PRs; per agent in `core/README.md`), and the `renamed` event's
+   `message` is null, so the old title is lost. Count renamed PRs and report text features with and without title and body.
 18. **Issue links may be undated.** `related_issue` has 100,050 links for 70,335 PRs (not the proposal's
    ~38k). 55,514 come from the PR `body` and 44,536 from the timeline; timeline links have no date and may
    have been made after open. Use them as PR-open features only if they can be dated before the moment;
-   otherwise report with and without them.
+   otherwise report with and without them. `core.pr_features` counts a linked issue only if the issue was
+   created before the moment (the link itself stays undated).
 19. **The Claude model is only in commit trailers.** `pull_request.agent` says Claude Code, not which
    model. About 95k Claude Code PRs carry a `Co-Authored-By: Claude <model> <noreply@anthropic.com>` (or
    similar) trailer in `pr_commits.message`, with many raw spellings and some PRs mixing models. Read it

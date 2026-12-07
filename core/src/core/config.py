@@ -101,6 +101,10 @@ class InterimPaths:
     hunks_steps: Path
     hunks_check_sheet: Path
     embeddings: Path
+    moments: Path
+    moments_steps: Path
+    pr_features: Path
+    pr_features_steps: Path
 
 
 @dataclass(frozen=True)
@@ -175,6 +179,10 @@ def interim_paths(data_dir: Path) -> InterimPaths:
         hunks_steps=interim / "hunks_steps.json",
         hunks_check_sheet=interim / "hunks_check_sheet.md",
         embeddings=interim / "embeddings",
+        moments=interim / "moments.parquet",
+        moments_steps=interim / "moments_steps.json",
+        pr_features=interim / "pr_features.parquet",
+        pr_features_steps=interim / "pr_features_steps.json",
     )
 
 
