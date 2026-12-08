@@ -1,0 +1,15 @@
+id,number,repo_id,agent,user_id,user,title,body,state,created_at,closed_at,merged_at
+8,8,100,Claude_Code,1,alice,earlier force-pushed PR,,closed,2025-05-20T08:00:00Z,2025-05-21T08:00:00Z,
+1,1,100,Claude_Code,1,alice,fix parser,"Fixes the parser.
+
+- [ ] add tests
+
+```py
+x = 1
+```",open,2025-06-01T08:00:00Z,,
+2,2,100,Copilot,2,Copilot,Initial plan,Working on it,open,2025-06-02T08:00:00Z,,
+3,3,100,Cursor,3,bob,draft with code,,open,2025-06-03T08:00:00Z,,
+4,4,100,Copilot,2,Copilot,ready before code,,open,2025-06-04T08:00:00Z,,
+5,5,100,Devin,4,devin-ai-integration[bot],no code,,open,2025-06-05T08:00:00Z,,
+6,6,100,Copilot,2,Copilot,no upper bound,,open,2025-06-06T08:00:00Z,,
+7,7,200,Claude_Code,1,alice,draft again then ready,,open,2025-06-07T08:00:00Z,,
