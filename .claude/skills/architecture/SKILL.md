@@ -93,4 +93,8 @@ web app (repository view: corrections, rules, setup kit download, forecasts, AI-
 ## If-time-allows parts
 They plug into this same structure without changing a core interface: later-fix risk in
 `models/ai_debt/` on mined history, CI check-run mining as a `ci` corpus source, a low-risk lane on the
-forecast (advice only, never merges), and a larger replay of the kit.
+forecast (advice only, never merges), and a larger replay of the kit. Any GitHub API mining (CI check
+runs included) uses the `GitHub` client in `core.github_files` (token rotation, rate limits, retries, no
+token in logs or files); move it to its own `core` module in that story rather than writing a second one.
+Before pointing it at a host other than `api.github.com`, stop `urllib` from following redirects to other
+hosts: it resends the `Authorization` header.

@@ -112,6 +112,16 @@ class InterimPaths:
 
 
 @dataclass(frozen=True)
+class GithubFilesPaths:
+    """Instruction, workflow and build files mined from GitHub, under `DATA_DIR/mined/github_files/`."""
+
+    folder: Path
+    repositories: Path
+    index: Path
+    steps: Path
+
+
+@dataclass(frozen=True)
 class MlflowStore:
     """Where MLflow keeps runs. `folder` and `artifact_root` are set only for a local store."""
 
@@ -192,6 +202,28 @@ def interim_paths(data_dir: Path) -> InterimPaths:
         instruction_changes=interim / "instruction_changes.parquet",
         instruction_changes_steps=interim / "instruction_changes_steps.json",
     )
+
+
+def github_files_paths(data_dir: Path) -> GithubFilesPaths:
+    """Where `core.github_files` keeps its repository list, the raw files, their index and its counts."""
+    folder = data_dir / "mined" / "github_files"
+    return GithubFilesPaths(
+        folder=folder,
+        repositories=folder / "repositories.parquet",
+        index=folder / "index.parquet",
+        steps=folder / "github_files_steps.json",
+    )
+
+
+def github_tokens(env_file: Path = ENV_FILE) -> tuple[str, ...]:
+    """The GitHub tokens in `GITHUB_TOKENS` (comma-separated). Never print, log or store them."""
+    value = _lookup("GITHUB_TOKENS", env_file) or ""
+    tokens = tuple(token.strip() for token in value.split(",") if token.strip())
+    if not tokens:
+        raise ConfigError(
+            f"GITHUB_TOKENS is not set. Add one or more tokens to {env_file.name} (.env.example lists it)."
+        )
+    return tokens
 
 
 def mlflow_store(env_file: Path = ENV_FILE) -> MlflowStore:
