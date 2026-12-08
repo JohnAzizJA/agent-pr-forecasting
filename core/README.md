@@ -1017,3 +1017,66 @@ merge-from-main commit.
   PR and orders PRs by merge time. Use `core.commits` when commit order matters.
 - **Lines are diff lines.** A rule reworded, or moved to another file, in the window shows as new.
   Removals are netted only within the same file.
+
+## Mined GitHub files
+
+The instruction files, CI workflows and root build files of the evaluation repositories, as they stood
+at three dates (`core.github_files`, `data/mined/github_files/`). They feed the rules learner's "the
+repository's own instruction file at T" baseline and the kit's "commands from CI" checks. AIDev has no
+file contents, so this is the one core step that calls the GitHub API.
+
+```bash
+uv run python -m core.github_files --limit 100   # dry run on the first 100 repositories
+uv run python -m core.github_files               # the rest; resumable, needs GITHUB_TOKENS in .env
+```
+
+- **Repositories:** the 970 with at least 20 human inline review comments (`core.accounts`), fixed once in
+  `repositories.parquet` (median 43 comments, 20 to 3,704). This stands in for the rules learner's
+  evaluation sample until the corpus (PRF-34) gives the exact list. It counts inline replies as well as
+  top-level comments, unlike the corpus `inline` source.
+- **Snapshots:** the last default-branch commit until 2026-02-25 (`before_validation`), 2026-03-14
+  (`before_test`) and 2026-03-31 (`cutoff`). A model with cutoff T reads the latest snapshot before T,
+  never a later one.
+- **Files:** instruction files (`core.instruction_files.INSTRUCTION_FILES`), `.github/workflows/*.yml` and
+  `package.json`, `pyproject.toml`, `Makefile`, `tox.ini` and `.pre-commit-config.yaml` at the root. They
+  are saved raw under `<owner>__<name>/<snapshot>/<path>`. `index.parquet` has one row per repository,
+  snapshot and file (`group`, `kind`, `size`, `link_to`, `skipped`, `local_path`); `manifest.json` per
+  repository; counts in `github_files_steps.json`.
+
+### Counts (full run, December 2026)
+
+970 repositories: 956 fetched, 8 not found (deleted or private, HTTP 404), and 6 with no commit on the
+default branch before the cutoff (for example `dotnet/razor`, whose current history starts later).
+
+| Snapshot | With a commit | Instruction file | Workflow | Build file | Files | Links followed |
+|---|---|---|---|---|---|---|
+| `before_validation` (until 2026-02-25) | 953 | 681 | 921 | 617 | 15,825 | 158 |
+| `before_test` (until 2026-03-14) | 956 | 710 | 929 | 624 | 16,738 | 184 |
+| `cutoff` (until 2026-03-31) | 956 | 728 | 929 | 627 | 17,124 | 208 |
+
+Repositories per instruction file kind, at `before_test` and `cutoff`: `agents_md` 382 and 409,
+`copilot_instructions` 357 and 365, `claude_md` 296 and 322, `claude_skills` 95 and 104,
+`github_instructions` 85 and 89, `cursor_rules` 72 and 70, `claude_agents` 37 and 37, `cursorrules` 23 and
+22, `gemini_md` 16 and 15, `claude_rules` 14 and 18, `windsurfrules` 1 and 1. Build files at `cutoff`:
+`package.json` 347, `Makefile` 199, `.pre-commit-config.yaml` 156, `pyproject.toml` 149, `tox.ini` 13.
+
+Cost: 5,829 API calls and 28,507 file downloads in about 11 hours, with no rate-limit wait (one token).
+The 100-repository dry run took 616 API calls and 4,669 downloads. Each unchanged file is downloaded once
+per repository. 22 repositories failed with network errors on the first pass and were fetched on a re-run.
+
+### Caveats
+
+- **Commit choice:** a snapshot is the latest default-branch commit by committer date. In a repository
+  that merges with merge commits, this can be the tip of a branch merged only after the snapshot date.
+  `commit_after_until` (0 at every snapshot) checks the date, not the merge.
+- **Truncated trees:** 20 repositories have more files than one recursive tree call returns. Their root
+  files and `.github/`, `.claude/` and `.cursor/` are read in full; nested instruction files elsewhere can
+  still be missing (`tree_truncated`).
+- **Links and imports:** symbolic links (often `CLAUDE.md` to `AGENTS.md`) are saved with the content of
+  the file they point to (`link_to`); 4 to 6 per snapshot point outside the repository or to a missing
+  file (`broken_link`). A file that only says `@AGENTS.md` imports another file: follow it when reading.
+- **Renamed repositories:** files are downloaded under the current name (`current_name` in the manifest).
+- **Root build files only:** monorepos keep more build files in sub-folders. The workflows (median 12 per
+  repository in the dry run) carry most commands.
+- **Sample:** these are large, active repositories; 75% have an instruction file at the cutoff, far more
+  than AIDev-pop as a whole.

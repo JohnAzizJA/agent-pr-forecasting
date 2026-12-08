@@ -127,4 +127,5 @@ covers only a small, outdated share of PRs; take task kind from the PR title and
    gives a repository's added rules in a window), never with a private filter. Flags: `patch_missing`
    (9,342 rows), `merge_from_main` (36,060 rows, the base branch's changes: only 13,249 merged PRs change
    the files themselves) and `instruction_text` (13,630 rows are code or data under the folders). The
-   files as they stood at a cutoff are not in AIDev: they come from the GitHub API (`core.github_files`).
+   files as they stood at a date are not in AIDev: they come from the GitHub API (`core.github_files`,
+   snapshots at the split dates and the cutoff, for the evaluation repositories only).

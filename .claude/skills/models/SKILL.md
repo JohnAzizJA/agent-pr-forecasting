@@ -93,7 +93,12 @@ data before relying on them, and record the check in the README of the part that
 - Not a predictor: learns 10 to 15 rules per repository from the corrections humans keep repeating.
   Exposes `rules_for(repo: str, as_of: date | None = None) -> list[Rule]`.
 - **Data:** human corpus sources before a cutoff T (`core.corpus.load(before=T)`), embeddings from
-  `core.embeddings`, instruction files from `core.instruction_files` and the mined GitHub files.
+  `core.embeddings`, instruction files from `core.instruction_files` and the mined GitHub files
+  (`core.github_files`: snapshots before the validation start, before the test start and at the cutoff;
+  take the latest snapshot before T, never a later one. Symbolic links are already followed (`link_to`),
+  but a file that only says `@AGENTS.md` imports another file: follow it when reading the rules. A
+  snapshot is the latest default-branch commit by committer date, which can be a branch tip merged after
+  T; `commit_after_until` in the counts checks the date, not the merge).
 - **Recurrence first** (`recurrence.py`): Test A (share of corrections with a similar earlier one in
   another PR of the repository; feasibility 21.8%) and Test B (corrections after T matching one before T,
   vs a shuffled-repository control; feasibility 17.2% vs 0.5%, 25.0% with 100+ earlier corrections), at
