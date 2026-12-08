@@ -89,8 +89,10 @@ covers only a small, outdated share of PRs; take task kind from the PR title and
    return nothing. For a reproducible sample of filtered rows use `ORDER BY hash(<id> + SEED) LIMIT n`.
 14. **Review comments have no `pr_id`.** Join `pr_review_comments.pull_request_review_id = pr_reviews.id`
    (all 291,248 rows join), then `pr_reviews.pr_id`. `pr_reviews` has no commit id either: the head a
-   review saw is only in the undated `reviewed` event, which is not linked to the review (PRF-106 links
-   them). Placed by `submitted_at` alone, about half of reviews have an ambiguous commit.
+   review saw is only in the undated `reviewed` event, which has no review id. `core.commits` links them
+   by order (`review_heads`, 66.4% matched, reasons for the rest in `core/README.md`); reply-only reviews
+   have no `reviewed` event. Placed by `submitted_at` alone, about half of reviews have an ambiguous
+   commit; with the head where matched, a quarter.
 15. **Comment lines come from the `diff_hunk` header.** Review comments have no file line columns:
    `position` and `original_position` count lines inside the diff. Take file lines from the
    `@@ -a,b +c,d @@` header of `diff_hunk`. Use `original_commit_id` (the head when the comment was
@@ -99,23 +101,31 @@ covers only a small, outdated share of PRs; take task kind from the PR title and
 16. **Many PRs are empty at open.** 28.9% of base-table PRs (91,217) have no changed lines in their first
    commit, mostly Copilot (90,258 of its 93,106: an "Initial plan" commit, with the code pushed later),
    and 25.1% start as drafts. Code features use the first-code moment (`core.moments`), not `created_at`: the
-   `ready_for_review` time for drafts; just before the `time_before` of the first commit with changed
+   `ready_for_review` time for drafts with code before it (drafts marked ready before any code: when the
+   code arrives); just before the `time_before` of the first commit with changed
    lines when code arrives after open; otherwise PR open. PRs with no upper bound or no code in
    `pr_commit_details` are excluded and counted. Definition: the `models` skill.
-17. **Title and body are as of the v5 snapshot, not as of open.** 97,287 base-table PRs were renamed after
-   open (83,386 of 93,106 Copilot PRs), and the `renamed` event's `message` is null, so the old title is
-   lost. Count renamed PRs and report text features with and without title and body.
+17. **Title and body are as of the v5 snapshot, not as of open.** 97,063 base-table PRs were renamed after
+   open (83,373 of 93,106 Copilot PRs; per agent in `core/README.md`), and the `renamed` event's
+   `message` is null, so the old title is lost. Count renamed PRs and report text features with and without title and body.
 18. **Issue links may be undated.** `related_issue` has 100,050 links for 70,335 PRs (not the proposal's
    ~38k). 55,514 come from the PR `body` and 44,536 from the timeline; timeline links have no date and may
    have been made after open. Use them as PR-open features only if they can be dated before the moment;
-   otherwise report with and without them.
+   otherwise report with and without them. `core.pr_features` counts a linked issue only if the issue was
+   created before the moment (the link itself stays undated).
 19. **The Claude model is only in commit trailers.** `pull_request.agent` says Claude Code, not which
-   model. About 95k Claude Code PRs carry a `Co-Authored-By: Claude <model> <noreply@anthropic.com>` (or
-   similar) trailer in `pr_commits.message`, with many raw spellings and some PRs mixing models. Read it
-   from `core.claude_model` (PRF-100), never parse trailers in a model; as a feature, use only commits
-   present at the prediction moment.
-20. **Instruction-file changes are in the patches.** Changes to `AGENTS.md`, `CLAUDE.md`,
-   `.claude/**`, `.github/copilot-instructions.md`, `.cursor/rules/**` and similar files appear as rows of
-   `pr_commit_details` (3,121 PRs in 830 repositories, feasibility). Read them from
-   `core.instruction_files` (one named list of file patterns), never with a private filter. The files as
-   they stood at a cutoff are not in AIDev: they come from the GitHub API (`core.github_files`).
+   model. 95,645 of 138,094 Claude Code PRs name a model in a `Co-Authored-By: Claude <model>
+   <noreply@anthropic.com>` (or similar) trailer in `pr_commits.message`. There are 202 raw spellings,
+   3,477 PRs mix models, and before 2025-12 trailers name no model. People at Anthropic and people named
+   Claude also appear as co-authors. Read it from `core.claude_model` (PRF-100), never parse trailers in a
+   model; as a feature, use only `claude_model_at_first_code`.
+20. **Instruction-file changes are in the patches.** Changes to `AGENTS.md`, `CLAUDE.md`, `.claude/**`,
+   `.github/copilot-instructions.md`, `.cursor/rules/**` and similar files appear as rows of the full
+   `pr_commit_details`: 26,075 PRs in 5,062 repositories (18,087 merged), not the feasibility count of
+   3,121 in 830 (an earlier release). Only 4,381 of these PRs are in the reviewed cut. Read them from
+   `core.instruction_files` (PRF-109; `INSTRUCTION_FILES` is the one list of patterns, and `added_rules()`
+   gives a repository's added rules in a window), never with a private filter. Flags: `patch_missing`
+   (9,342 rows), `merge_from_main` (36,060 rows, the base branch's changes: only 13,249 merged PRs change
+   the files themselves) and `instruction_text` (13,630 rows are code or data under the folders). The
+   files as they stood at a date are not in AIDev: they come from the GitHub API (`core.github_files`,
+   snapshots at the split dates and the cutoff, for the evaluation repositories only).

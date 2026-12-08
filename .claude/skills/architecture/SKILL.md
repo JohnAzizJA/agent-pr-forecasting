@@ -70,8 +70,9 @@ web app (repository view: corrections, rules, setup kit download, forecasts, AI-
   comparable and be re-validated against real code before its output is used.
 
 ## Tech choices
-- Embeddings: sentence-transformers, one small frozen model in `core.embeddings` (start:
-  `all-MiniLM-L6-v2`), cached on disk.
+- Embeddings: sentence-transformers, one small frozen model in `core.embeddings` (`all-MiniLM-L6-v2`,
+  pinned, 384 dimensions, CPU), cached on disk by text hash. Never load a model of your own: call
+  `embed()` and `similarity()`. About 51 texts per second uncached, so the corpus takes ~40 minutes once.
 - Models: logistic regression first, then LightGBM; SHAP for drivers.
 - Kit templates: Jinja2. App: FastAPI backend.
 - Dataframes: DuckDB for large work, pandas for small results. No Polars.
@@ -92,4 +93,8 @@ web app (repository view: corrections, rules, setup kit download, forecasts, AI-
 ## If-time-allows parts
 They plug into this same structure without changing a core interface: later-fix risk in
 `models/ai_debt/` on mined history, CI check-run mining as a `ci` corpus source, a low-risk lane on the
-forecast (advice only, never merges), and a larger replay of the kit.
+forecast (advice only, never merges), and a larger replay of the kit. Any GitHub API mining (CI check
+runs included) uses the `GitHub` client in `core.github_files` (token rotation, rate limits, retries, no
+token in logs or files); move it to its own `core` module in that story rather than writing a second one.
+Before pointing it at a host other than `api.github.com`, stop `urllib` from following redirects to other
+hosts: it resends the `Authorization` header.
