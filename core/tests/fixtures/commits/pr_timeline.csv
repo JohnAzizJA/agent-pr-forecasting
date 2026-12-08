@@ -10,3 +10,29 @@ pr_id,event,commit_id,created_at,actor,message
 3,committed,c1,,,listed second in pr_commits
 3,commented,,2025-06-03T09:00:00Z,dave,
 5,committed,f1,,,commit of a PR outside the base table
+6,committed,d1,,,initial plan
+6,labeled,,2025-06-06T09:00:00Z,erin,
+6,committed,d2,,,add the feature
+6,reviewed,d2,,,
+6,committed,d3,,,fix after review
+6,labeled,,2025-06-06T10:00:00Z,erin,
+6,committed,d4,,,fix the tests
+6,labeled,,2025-06-06T11:00:00Z,erin,
+6,reviewed,d4,,,
+6,reviewed,d4,,,
+6,labeled,,2025-06-06T12:00:00Z,erin,
+6,reviewed,d4,,,
+6,labeled,,2025-06-06T13:00:00Z,erin,
+7,committed,e1,,,initial plan
+7,labeled,,2025-06-07T09:00:00Z,erin,
+7,reviewed,e2,,,
+7,labeled,,2025-06-07T10:00:00Z,erin,
+7,committed,e2,,,add the feature
+7,reviewed,e2,,,
+7,reviewed,e2,,,
+7,labeled,,2025-06-07T11:00:00Z,erin,
+7,reviewed,e2,,,
+7,reviewed,e2,,,
+7,labeled,,2025-06-07T12:00:00Z,erin,
+7,labeled,,2026-04-02T00:00:00Z,erin,
+7,reviewed,e2,,,

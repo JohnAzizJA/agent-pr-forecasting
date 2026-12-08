@@ -17,14 +17,19 @@ this skill is the summary.
   it, the agent, the author, and the repository's history from earlier PRs. No code features.
 - **First-code moment** (called "PR open" before 2026-12-06; decided 2026-11-26): the moment the PR first
   has code and is ready for review, not `created_at`:
-  - PRs that started as drafts: the `ready_for_review` time.
-  - PRs whose code arrives after open (28.9% of base-table PRs, nearly all Copilot "Initial plan" PRs):
-    just before the `time_before` of the first commit with changed lines, excluding that bounding event.
-  - Otherwise: `created_at`.
-  - PRs with no upper bound, or that never show code in `pr_commit_details`, are excluded and counted.
+  - PRs that opened as drafts (a `ready_for_review` with no `convert_to_draft` before it) with code before
+    it was marked ready: the `ready_for_review` time (`ready_for_review`).
+  - Drafts marked ready before any code: when the code arrives, as below (`code_after_ready_for_review`,
+    counted apart).
+  - PRs whose code arrives after open (nearly all Copilot "Initial plan" PRs): just before the
+    `time_before` of the first commit with changed lines, excluding that bounding event (`code_after_open`).
+  - Otherwise: `created_at` (`created_at`).
+  - PRs with no upper bound (`no_upper_bound`, 194), or that never show code in `pr_commit_details`
+    (`no_code`, 10,250), are excluded and counted.
 
-  This moves the moment for 111,074 of 316,049 base-table PRs (35.1%; 98.4% of Copilot's). Counts per
-  agent: the `aidev` skill, gotcha 16.
+  305,605 of 316,049 base-table PRs have a first-code moment; it differs from `created_at` for 100,342
+  (31.7%; 82,800 of Copilot's 93,106). Counts per rule and agent: `core/README.md`. Code features count only
+  the commits present at the moment (`moments.code_position`), never the snapshot size.
 - Shared PR features at both moments are built once in `core.pr_features`
   (`data/interim/pr_features.parquet`). A model adds only its own features on top; it never rebuilds them.
 
@@ -88,11 +93,17 @@ data before relying on them, and record the check in the README of the part that
 - Not a predictor: learns 10 to 15 rules per repository from the corrections humans keep repeating.
   Exposes `rules_for(repo: str, as_of: date | None = None) -> list[Rule]`.
 - **Data:** human corpus sources before a cutoff T (`core.corpus.load(before=T)`), embeddings from
-  `core.embeddings`, instruction files from `core.instruction_files` and the mined GitHub files.
+  `core.embeddings`, instruction files from `core.instruction_files` and the mined GitHub files
+  (`core.github_files`: snapshots before the validation start, before the test start and at the cutoff;
+  take the latest snapshot before T, never a later one. Symbolic links are already followed (`link_to`),
+  but a file that only says `@AGENTS.md` imports another file: follow it when reading the rules. A
+  snapshot is the latest default-branch commit by committer date, which can be a branch tip merged after
+  T; `commit_after_until` in the counts checks the date, not the merge).
 - **Recurrence first** (`recurrence.py`): Test A (share of corrections with a similar earlier one in
   another PR of the repository; feasibility 21.8%) and Test B (corrections after T matching one before T,
   vs a shuffled-repository control; feasibility 17.2% vs 0.5%, 25.0% with 100+ earlier corrections), at
-  `SIM_THRESHOLD = 0.4` (cosine, to confirm with a 50-pair hand check).
+  `core.config.EMBEDDING_SIMILARITY_THRESHOLD` = 0.4 (cosine over `core.embeddings` vectors, to confirm
+  with a 50-pair hand check).
 - **Groups** (`groups.py`): agglomerative clustering of embeddings, then split by file area (top directory
   or file type; PR-level corrections get area `*`). Deterministic for a fixed seed and input.
 - **Selection** (`select.py`): keep a group spanning `MIN_PRS = 3` PRs, or `MIN_PRS_MULTI = 2` PRs from
@@ -110,8 +121,9 @@ data before relying on them, and record the check in the README of the part that
 - **Evaluation** (RQ1): learn at T, score on human corrections after T, in repositories with at least 20
   human corrections before T. Coverage (later corrections matched by a rule, same area) and precision
   (rules matching a later correction), per rule budget, category, agent and repository size. Second
-  evaluation: agreement with the rules developers added to instruction files after T (3,121
-  instruction-file PRs in 830 repositories). Plus 50 rules rated by two teammates.
+  evaluation: agreement with the rules developers added to instruction files after T
+  (`core.instruction_files.added_rules`; 13,249 merged PRs in 3,405 repositories change these files
+  themselves). Plus 50 rules rated by two teammates.
 - **Baselines (same rule budget):** the repository's own instruction file at T; the most common themes
   across all repositories; an LLM-generated rules file (at most 200 repositories, ask first); the 15 most
   recent corrections, ungrouped.
@@ -214,13 +226,18 @@ Built only on a finished core, on the 314 already-mined repositories.
   Decide per label whether to drop ambiguous pairs and report how many. A reply's `original_commit_id`
   is its thread's first commit, not the head when the reply was written. Order check: 97.8% agreement on
   top-level review comments that are not ambiguous (`core/README.md`). `pr_reviews` rows have no commit
-  id; linking them to the undated `reviewed` timeline events is PRF-106, in `core/`, not a private copy.
+  id: use `core.commits.review_states` or the `review_heads` view, which places the 66.4% of reviews
+  matched to their `reviewed` event by head position and the rest by `submitted_at`. Report how many
+  reviews a label places by each.
 - Use the splits from `core.splits` (`time_split`, `repository_split`, `agent_splits`) and join your rows to
   their PR ids; pass `split.name` to `core.tracking`. Time validation and test each cover only about 17
   days at the end of the data, so a label with an observation window is censored most in test; Google
   Jules has under 100 PRs in time validation and test. Sizes: `core/README.md`.
-- The Claude model behind a Claude Code PR comes from `core.claude_model` (commit trailers, about 95k
-  PRs). As a feature, use only commits present at the prediction moment.
+- The Claude model behind a Claude Code PR comes from `core.claude_model` (commit trailers: 95,645 of
+  138,094 Claude Code PRs name a model, 3,477 are mixed). As a feature, use `claude_model_at_first_code`
+  (commits present at the first-code moment); `claude_model` (all commits) is for descriptive scorecards
+  only. Models are named only from 2025-12 on; before that nearly every trailer is `unspecified`, so
+  compare models within 2025-12 to 2026-03.
 - Check label quality by hand on about 50 cases before training; record the agreement rate.
 - Report the label rate overall, per agent and per repository size; a model is only as good as its label.
 - Error analysis on about 30 cases after evaluation: what the model gets wrong and why.
