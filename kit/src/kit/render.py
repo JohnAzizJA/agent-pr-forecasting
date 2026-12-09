@@ -30,6 +30,8 @@ ROUTE_CHECK = "check"
 """Rules enforced by a command in the Stop hook rather than stated as text."""
 ROUTES = frozenset({ROUTE_INSTRUCTION, ROUTE_PATH_RULE, ROUTE_CHECK})
 
+CHECKS_TIMEOUT_SECONDS = 300
+"""Timeout of the Stop hook: its first duplicate check loads (and once downloads) the embedding model."""
 REGENERATE_COMMAND = "uv run python -m kit.render --rules <rules JSON> --out <repository root>"
 """How to regenerate the files, stated at the top of each one."""
 
@@ -132,6 +134,7 @@ def render(ruleset: dict[str, Any]) -> dict[str, str]:
         "check_rules": [rule for rule in rules if rule["route"] == ROUTE_CHECK],
         "path_rule_files": path_rule_files(rules),
         "path_rule_folder": PATH_RULE_FOLDER,
+        "checks_timeout_seconds": CHECKS_TIMEOUT_SECONDS,
     }
     files = {path: env.get_template(template).render(context) for path, template in FIXED_OUTPUTS.items()}
     area_template = env.get_template(PATH_RULE_TEMPLATE)

@@ -129,6 +129,37 @@ def effort_aware_recall(
     return _result(caught / n_positive, labels)
 
 
+def precision_at_threshold(labels: Sequence[int], scores: Sequence[float], threshold: float) -> MetricResult:
+    """Share of the items scored at or above `threshold` that are positive (NaN if none is)."""
+    _check(labels, scores)
+    flagged = [label for label, score in zip(labels, scores, strict=True) if score >= threshold]
+    return _result(sum(flagged) / len(flagged) if flagged else math.nan, labels)
+
+
+def recall_at_threshold(labels: Sequence[int], scores: Sequence[float], threshold: float) -> MetricResult:
+    """Share of all positives scored at or above `threshold`."""
+    _check(labels, scores)
+    n_positive = sum(labels)
+    if n_positive == 0:
+        return _result(math.nan, labels)
+    hits = sum(label for label, score in zip(labels, scores, strict=True) if score >= threshold)
+    return _result(hits / n_positive, labels)
+
+
+def f1_at_threshold(labels: Sequence[int], scores: Sequence[float], threshold: float) -> MetricResult:
+    """Harmonic mean of precision and recall at `threshold`.
+
+    NaN when there is no positive; 0 when nothing is flagged or nothing flagged is positive.
+    """
+    recall = recall_at_threshold(labels, scores, threshold).value
+    if math.isnan(recall):
+        return _result(math.nan, labels)
+    precision = precision_at_threshold(labels, scores, threshold).value
+    if math.isnan(precision) or precision + recall == 0:
+        return _result(0.0, labels)
+    return _result(2 * precision * recall / (precision + recall), labels)
+
+
 def _check(labels: Sequence[int], scores: Sequence[float]) -> None:
     """Fail clearly on inputs no metric can use."""
     if len(labels) != len(scores):

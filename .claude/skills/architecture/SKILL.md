@@ -41,6 +41,17 @@ rules_for(repo) + predict_task() + commands found in CI and build files
 Checks (`kit/src/kit/checks/`): the repository's own lint, format, type and test commands, secrets,
 unpinned actions, description vs diff, code changed without tests, duplicate open PR. They report and
 exit non-zero so the agent fixes; a check never edits code.
+The Stop hook runs them through `kit.checks.run`, which reads git and the `gh` CLI (the developer's own
+login, no token in the kit) and skips a check whose input is missing. The description-vs-diff check is
+measured on the PR-MCI study's 600 labelled PRs (`data/raw/pr_mci/`, `core.config.kit_paths`). That data
+has no license, so it stays local. Its other 374 PRs are a biased development set: most change no file.
+The check is a numpy logistic regression (`kit.checks.description_model`, weights shipped as JSON,
+refitted with `evaluate description` then `evaluate ship-model`), measured by nested 5-fold CV on the
+600. It reaches F1 0.48 there, against 0.60 for the paper's detector. The other two checks have about 0.4
+precision on AIDev (judged by Claude, see `kit/README.md`). The main false flags are no-test-needed
+changes (types, bumps, CI, generated code) and template or boilerplate PR bodies. A later story that
+tightens them should start there.
+Thresholded precision, recall and F1 are `core.metrics.*_at_threshold`.
 
 Measure (`kit/src/kit/measure/`): rule tracking, scorecards by agent and Claude model, and the usage coach
 over the team's own anonymised Claude Code session logs. No LLM.
