@@ -1,0 +1,26 @@
+{% import "_macros.j2" as m with context %}
+{{ m.notice("# ") }}
+"""Stop hook: runs this repository's checks before the agent stops.
+
+Stub: the checks come in a later version of the setup kit. It reports nothing and lets the agent stop.
+"""
+
+# Rules this hook will check:
+{% for rule in check_rules %}
+# {{ m.rule_line(rule) | replace("
+", " ") }}
+{% else %}
+# - none yet
+{% endfor %}
+
+import sys
+
+
+def main() -> int:
+    """Read the hook input and let the agent stop."""
+    sys.stdin.read()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

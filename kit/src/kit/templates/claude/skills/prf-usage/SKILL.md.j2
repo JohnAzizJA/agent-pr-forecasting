@@ -1,0 +1,13 @@
+{% import "_macros.j2" as m with context %}
+---
+{{ m.notice("# ") }}
+name: prf-usage
+description: How to work in {{ repo }} within Claude Pro usage limits. Use when a session gets long or before a large search.
+---
+
+- Use the `explorer` agent for searches across the codebase: it runs on Haiku and keeps file contents out
+  of this conversation.
+- Keep one session to one task. Start a new session for the next task instead of carrying old context.
+- When a session gets long, run `/compact` with a note of what to keep (for example
+  `/compact keep the plan and the failing test`), or finish the task and start fresh.
+- Read only the parts of large files you need.

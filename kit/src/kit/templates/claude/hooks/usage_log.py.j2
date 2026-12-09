@@ -1,0 +1,18 @@
+{% import "_macros.j2" as m with context %}
+{{ m.notice("# ") }}
+"""SessionEnd hook: will record usage counts of this session (no prompts, paths or code).
+
+Stub: the usage counts come in a later version of the setup kit. It records nothing.
+"""
+
+import sys
+
+
+def main() -> int:
+    """Read the hook input and record nothing."""
+    sys.stdin.read()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

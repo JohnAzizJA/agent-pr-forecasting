@@ -1,0 +1,101 @@
+{
+  "repo": "example-org/example-app",
+  "data_date": "2026-03-31",
+  "commands": {
+    "install": "npm ci",
+    "lint": "npm run lint",
+    "test": "npm test"
+  },
+  "rules": [
+    {
+      "rule_id": "example-app-01",
+      "text": "Keep public function names unchanged unless the task asks to rename them.",
+      "area": "*",
+      "category": "scope_unrelated_change",
+      "route": "agents_md",
+      "evidence": {
+        "corrections": 14,
+        "prs": 9,
+        "examples": [
+          {"id": "c-101", "url": "https://github.com/example-org/example-app/pull/11#discussion_r101"},
+          {"id": "c-102", "url": "https://github.com/example-org/example-app/pull/12#discussion_r102"},
+          {"id": "c-103", "url": "https://github.com/example-org/example-app/pull/15#discussion_r103"}
+        ]
+      },
+      "first_seen": "2025-06-02",
+      "last_seen": "2026-02-20"
+    },
+    {
+      "rule_id": "example-app-02",
+      "text": "Update the changelog in the same pull request as the change.",
+      "area": "*",
+      "category": "docs_comments",
+      "route": "agents_md",
+      "evidence": {
+        "corrections": 8,
+        "prs": 7,
+        "examples": [
+          {"id": "c-201", "url": "https://github.com/example-org/example-app/pull/21#issuecomment-201"},
+          {"id": "c-202", "url": "https://github.com/example-org/example-app/pull/26#discussion_r202"},
+          {"id": "c-203", "url": "https://github.com/example-org/example-app/pull/27#discussion_r203"}
+        ]
+      },
+      "first_seen": "2025-08-10",
+      "last_seen": "2026-03-01"
+    },
+    {
+      "rule_id": "example-app-03",
+      "text": "Validate request bodies with the shared schema helpers before using them.",
+      "area": "src/api/**",
+      "category": "api_design",
+      "route": "path_rule",
+      "evidence": {
+        "corrections": 6,
+        "prs": 4,
+        "examples": [
+          {"id": "c-301", "url": "https://github.com/example-org/example-app/pull/31#discussion_r301"},
+          {"id": "c-302", "url": "https://github.com/example-org/example-app/pull/36#discussion_r302"},
+          {"id": "c-303", "url": "https://github.com/example-org/example-app/pull/37#discussion_r303"}
+        ]
+      },
+      "first_seen": "2025-09-14",
+      "last_seen": "2026-01-30"
+    },
+    {
+      "rule_id": "example-app-04",
+      "text": "Use the translation helper for every user-facing string.",
+      "area": "src/ui/**",
+      "category": "other",
+      "route": "path_rule",
+      "evidence": {
+        "corrections": 5,
+        "prs": 3,
+        "examples": [
+          {"id": "c-401", "url": "https://github.com/example-org/example-app/pull/41#discussion_r401"},
+          {"id": "c-402", "url": "https://github.com/example-org/example-app/pull/46#discussion_r402"},
+          {"id": "c-403", "url": "https://github.com/example-org/example-app/pull/47#discussion_r403"}
+        ]
+      },
+      "first_seen": "2025-10-01",
+      "last_seen": "2026-03-12"
+    },
+    {
+      "rule_id": "example-app-05",
+      "text": "Add or update a test for every changed function.",
+      "area": "*",
+      "category": "tests",
+      "route": "check",
+      "evidence": {
+        "corrections": 11,
+        "prs": 8,
+        "examples": [
+          {"id": "c-501", "url": "https://github.com/example-org/example-app/pull/51#discussion_r501"},
+          {"id": "c-502", "url": "https://github.com/example-org/example-app/pull/56#discussion_r502"},
+          {"id": "c-503", "url": "https://github.com/example-org/example-app/pull/57#discussion_r503"}
+        ]
+      },
+      "first_seen": "2025-05-20",
+      "last_seen": "2026-03-20"
+    }
+  ]
+}

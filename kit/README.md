@@ -2,8 +2,38 @@
 
 The setup kit: the files a repository installs (templates, generator, checks, routing, plugin, weekly
 action) and the measures of whether corrections go away (`src/kit/measure/`). It is a uv workspace member
-that depends only on `core`. Templates and the generator come in PRF-112; so far it holds the usage
-coach's data.
+that depends only on `core`. So far it holds the templates (`kit.render`) and the usage coach's data.
+
+## Templates (`kit.render`)
+
+Jinja2 templates in `src/kit/templates/` render every file the kit writes into a repository, from that
+repository's rules JSON:
+
+```
+uv run python -m kit.render --rules <rules JSON> --out <repository root>
+```
+
+The rules JSON holds `repo`, `data_date` (the date the data runs up to), `commands` (name -> command,
+from the repository's CI and build files) and `rules`, each a rule record of the rules learner (`models`
+skill, "Rule record"). `tests/fixtures/rules_example.json` is a hand-written example. Each rule goes where
+its `route` says:
+
+| route | written to |
+|---|---|
+| `agents_md` | `AGENTS.md` (imported by `CLAUDE.md`), `.github/copilot-instructions.md`, `.cursor/rules/prf.mdc` |
+| `path_rule` | `.claude/rules/<area>.md` with `paths:` front matter (also in the Copilot and Cursor files) |
+| `check` | listed in the Stop hook `.claude/hooks/prf_checks.py`; as text in the Copilot and Cursor files, which have no hooks |
+
+Every repository also gets `.claude/agents/explorer.md` (Haiku, read-only), `.claude/agents/reviewer.md`
+(Sonnet, checks the diff against the rules, never edits), `.claude/skills/task/SKILL.md` (placeholder
+until PRF-83), `.claude/skills/prf-usage/SKILL.md`, and `.claude/settings.json` registering the hooks
+`prf_checks.py` (Stop) and `usage_log.py` (SessionEnd), both stubs for now. Every file starts with a
+line saying it was generated, from which data date, and how to regenerate it (in `settings.json`, the
+`$comment` key). No file tells an agent to approve, merge or write review comments.
+
+`tests/test_kit_render.py` compares each rendered file with its snapshot in `tests/snapshots/`
+(stored as `<path>.snap`, so no tool loads them as real settings). After an intended template change,
+rewrite them with `uv run pytest kit/tests/test_kit_render.py --update-snapshots` and review the diff.
 
 ## Session logs for the usage coach (`kit.measure.sessions`)
 
@@ -63,3 +93,8 @@ turns. If a session's log starts with an API reply before any prompt, that reply
 
 The usage coach uses a teammate's logs only with their agreement (`.claude/rules/security.md`). All five
 teammates agreed before any logs were used; the agreement is recorded on PRF-77 in Jira.
+
+Known limits, for later kit stories: the hooks run as `python ...`, which machines with only `python3`
+do not have; the `$comment` key in `settings.json` and the `#` comment line in `.mdc` front matter are
+valid JSON and YAML but not yet tried in Claude Code and Cursor; the notice gives the data date but no
+kit version.
