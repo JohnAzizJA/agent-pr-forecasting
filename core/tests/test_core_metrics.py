@@ -131,3 +131,22 @@ def test_calibration_error_needs_probabilities() -> None:
 def test_effort_needs_one_cost_per_item() -> None:
     with pytest.raises(ValueError, match="one finite, non-negative cost per item"):
         metrics.effort_aware_recall(LABELS, SCORES, effort=[1, 2])
+
+
+@pytest.mark.parametrize(
+    ("threshold", "precision", "recall", "f1"),
+    [(0.7, 2 / 3, 1.0, 0.8), (0.9, 1.0, 0.5, 2 / 3), (0.8, 0.5, 0.5, 0.5)],
+)
+def test_threshold_metrics(threshold: float, precision: float, recall: float, f1: float) -> None:
+    assert metrics.precision_at_threshold(LABELS, SCORES, threshold).value == pytest.approx(precision)
+    assert metrics.recall_at_threshold(LABELS, SCORES, threshold).value == pytest.approx(recall)
+    result = metrics.f1_at_threshold(LABELS, SCORES, threshold)
+    assert result.value == pytest.approx(f1)
+    assert (result.n, result.n_positive) == (5, 2)
+
+
+def test_threshold_metrics_when_undefined() -> None:
+    assert math.isnan(metrics.precision_at_threshold(LABELS, SCORES, 1.0).value)
+    assert metrics.f1_at_threshold(LABELS, SCORES, 1.0).value == 0.0
+    assert math.isnan(metrics.recall_at_threshold([0, 0], [0.5, 0.1], 0.3).value)
+    assert math.isnan(metrics.f1_at_threshold([0, 0], [0.5, 0.1], 0.3).value)

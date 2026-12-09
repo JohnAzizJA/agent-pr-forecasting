@@ -6,7 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/prf_checks.py\""
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/prf_checks.py\"",
+            "timeout": 300
           }
         ]
       }

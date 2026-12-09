@@ -217,6 +217,25 @@ def github_files_paths(data_dir: Path) -> GithubFilesPaths:
     )
 
 
+@dataclass(frozen=True)
+class KitPaths:
+    """Data of the setup kit's checks: the description-diff study and the checks' evaluation."""
+
+    study: Path
+    checks: Path
+
+
+def kit_paths(data_dir: Path) -> KitPaths:
+    """Where the kit keeps the study's labelled PRs (`raw/pr_mci/`) and its checks' evaluation outputs."""
+    return KitPaths(study=data_dir / "raw" / "pr_mci", checks=data_dir / "interim" / "kit_checks")
+
+
+def kit_embedding_cache() -> Path:
+    """Where the kit's Stop hook caches embeddings on a developer's machine: their user cache, never the
+    repository it runs in (which has no `DATA_DIR`)."""
+    return Path.home() / ".cache" / "prf-kit" / "embeddings"
+
+
 def github_tokens(env_file: Path = ENV_FILE) -> tuple[str, ...]:
     """The GitHub tokens in `GITHUB_TOKENS` (comma-separated). Never print, log or store them."""
     value = _lookup("GITHUB_TOKENS", env_file) or ""
