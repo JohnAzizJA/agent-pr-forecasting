@@ -1376,10 +1376,14 @@ version = "0.1.0"
 source = { editable = "kit" }
 dependencies = [
     { name = "core" },
+    { name = "jinja2" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "core", editable = "core" }]
+requires-dist = [
+    { name = "core", editable = "core" },
+    { name = "jinja2", specifier = ">=3.1.6" },
+]
 
 [[package]]
 name = "kiwisolver"

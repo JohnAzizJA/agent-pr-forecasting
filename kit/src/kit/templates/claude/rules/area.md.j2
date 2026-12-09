@@ -1,0 +1,14 @@
+{% import "_macros.j2" as m with context %}
+---
+{{ m.notice("# ") }}
+paths:
+{% for path in area.paths %}
+  - {{ path | json }}
+{% endfor %}
+---
+
+# Rules for {{ m.paths_code(area.paths) }}
+
+{% for rule in area.rules %}
+{{ m.rule_line(rule) }}
+{% endfor %}

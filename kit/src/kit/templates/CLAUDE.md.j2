@@ -1,0 +1,8 @@
+{% import "_macros.j2" as m with context %}
+{{ m.notice("<!-- ", " -->") }}
+
+@AGENTS.md
+
+Path rules in `{{ path_rule_folder }}/` load when you work on matching files. Use the `explorer` agent for
+searches across the codebase, and the `reviewer` agent to check your diff against these rules before
+you stop.

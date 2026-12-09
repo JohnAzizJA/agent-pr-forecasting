@@ -1,0 +1,26 @@
+{% import "_macros.j2" as m with context %}
+{{ m.notice("<!-- ", " -->") }}
+
+# Working on {{ repo }}
+
+## Commands
+
+{{ m.commands_list() }}
+Run the lint and test commands before you finish a task.
+
+## Rules
+
+These rules come from corrections people made to coding agents' pull requests in this repository.
+
+{% for rule in instruction_rules %}
+{{ m.rule_line(rule) }}
+{% endfor %}
+{% if path_rule_files %}
+
+## Rules for specific paths
+
+More rules apply only to some paths; they are in `{{ path_rule_folder }}/`:
+{% for area in path_rule_files %}
+- `{{ path_rule_folder }}/{{ area.name }}.md` for {{ m.paths_code(area.paths) }}
+{% endfor %}
+{% endif %}
