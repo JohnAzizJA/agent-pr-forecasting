@@ -37,6 +37,17 @@ REPOSITORY_SPLIT_VALIDATION_SHARE = 0.15
 REPOSITORY_SPLIT_TEST_SHARE = 0.20
 """Share of repositories held out for test in the held-out-repository split."""
 
+EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+"""The one sentence model `core.embeddings` uses: small, runs on a laptop CPU."""
+EMBEDDING_MODEL_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+"""The Hugging Face commit of `EMBEDDING_MODEL`, pinned so every teammate gets the same vectors."""
+EMBEDDING_DIMENSIONS = 384
+"""Length of each vector `EMBEDDING_MODEL` returns."""
+EMBEDDING_BATCH_SIZE = 64
+"""Texts encoded per batch on CPU."""
+EMBEDDING_SIMILARITY_THRESHOLD = 0.4
+"""Cosine similarity at or above which (`>=`) two short texts mean the same (feasibility tests)."""
+
 REQUIRED_VARIABLES = ("AIDEV_BASE", "AIDEV_REVISION", "DATA_DIR")
 
 DEFAULT_MLFLOW_TRACKING_URI = "./mlruns"
@@ -79,6 +90,8 @@ class InterimPaths:
     commits: Path
     commits_steps: Path
     commits_check: Path
+    review_heads: Path
+    review_heads_steps: Path
     commit_details: Path
     commit_details_steps: Path
     duckdb_temp: Path
@@ -87,6 +100,25 @@ class InterimPaths:
     comment_hunks: Path
     hunks_steps: Path
     hunks_check_sheet: Path
+    embeddings: Path
+    moments: Path
+    moments_steps: Path
+    pr_features: Path
+    pr_features_steps: Path
+    claude_model: Path
+    claude_model_steps: Path
+    instruction_changes: Path
+    instruction_changes_steps: Path
+
+
+@dataclass(frozen=True)
+class GithubFilesPaths:
+    """Instruction, workflow and build files mined from GitHub, under `DATA_DIR/mined/github_files/`."""
+
+    folder: Path
+    repositories: Path
+    index: Path
+    steps: Path
 
 
 @dataclass(frozen=True)
@@ -150,6 +182,8 @@ def interim_paths(data_dir: Path) -> InterimPaths:
         commits=interim / "commits.parquet",
         commits_steps=interim / "commits_steps.json",
         commits_check=interim / "commits_check.json",
+        review_heads=interim / "review_heads.parquet",
+        review_heads_steps=interim / "review_heads_steps.json",
         commit_details=interim / "pr_commit_details.parquet",
         commit_details_steps=interim / "pr_commit_details_steps.json",
         duckdb_temp=interim / ".duckdb_tmp",
@@ -158,7 +192,38 @@ def interim_paths(data_dir: Path) -> InterimPaths:
         comment_hunks=interim / "comment_hunks.parquet",
         hunks_steps=interim / "hunks_steps.json",
         hunks_check_sheet=interim / "hunks_check_sheet.md",
+        embeddings=interim / "embeddings",
+        moments=interim / "moments.parquet",
+        moments_steps=interim / "moments_steps.json",
+        pr_features=interim / "pr_features.parquet",
+        pr_features_steps=interim / "pr_features_steps.json",
+        claude_model=interim / "claude_model.parquet",
+        claude_model_steps=interim / "claude_model_steps.json",
+        instruction_changes=interim / "instruction_changes.parquet",
+        instruction_changes_steps=interim / "instruction_changes_steps.json",
     )
+
+
+def github_files_paths(data_dir: Path) -> GithubFilesPaths:
+    """Where `core.github_files` keeps its repository list, the raw files, their index and its counts."""
+    folder = data_dir / "mined" / "github_files"
+    return GithubFilesPaths(
+        folder=folder,
+        repositories=folder / "repositories.parquet",
+        index=folder / "index.parquet",
+        steps=folder / "github_files_steps.json",
+    )
+
+
+def github_tokens(env_file: Path = ENV_FILE) -> tuple[str, ...]:
+    """The GitHub tokens in `GITHUB_TOKENS` (comma-separated). Never print, log or store them."""
+    value = _lookup("GITHUB_TOKENS", env_file) or ""
+    tokens = tuple(token.strip() for token in value.split(",") if token.strip())
+    if not tokens:
+        raise ConfigError(
+            f"GITHUB_TOKENS is not set. Add one or more tokens to {env_file.name} (.env.example lists it)."
+        )
+    return tokens
 
 
 def mlflow_store(env_file: Path = ENV_FILE) -> MlflowStore:

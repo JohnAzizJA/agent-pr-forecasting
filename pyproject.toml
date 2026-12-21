@@ -1,14 +1,15 @@
-# Workspace root. It holds no code: core/ and each models/<name>/ are the members.
-# Add kit, research, companion and app/backend to members (and testpaths) when their first story creates them.
+# Workspace root. It holds no code: core/, each models/<name>/ and app/backend/ are the members.
+# Add kit, research and companion to members (and testpaths) when their first story creates them.
 
 [tool.uv]
 required-version = ">=0.11"
 
 [tool.uv.workspace]
-members = ["core", "models/*"]
+members = ["core", "models/*", "app/backend"]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
@@ -25,4 +26,4 @@ select = ["E", "F", "I", "UP", "B"]
 addopts = "--import-mode=importlib"
 # Without this, importlib mode names core/tests modules "core.tests.*" and shadows the real core package.
 consider_namespace_packages = true
-testpaths = ["core", "models"]
+testpaths = ["core", "models", "app/backend"]
