@@ -61,7 +61,8 @@ Every model writes the same files, at paths from `core.config`:
   pytest. Run them from their own folder as their README says.
 
 ## Code that is not a model
-- `core/` and `models/*` are the uv workspace members. `kit/`, `research/`, `companion/` and
-  `app/backend/` become members, with the same `src/` and `tests/` layout, when their first story creates
+- `core/`, `models/*` and `app/backend/` are the uv workspace members. `kit/`, `research/` and
+  `companion/` become members, with the same `src/` and `tests/` layout, when their first story creates
   them (add them to the root `pyproject.toml` workspace list and `testpaths` in the same change).
-- `app/frontend/` uses one package manager, and its lockfile is committed.
+- `app/frontend/` uses npm (Vite, React, TypeScript), and its `package-lock.json` is committed. It is
+  outside ruff and pytest; `npm run build` type-checks it.
