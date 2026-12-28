@@ -34,8 +34,9 @@ directly.
    git checkout -b PRF-<number>-<short-name>
    make install
    ```
-2. In Claude Code: `/story` followed by the pasted Jira story. Claude implements it, runs lint and tests,
-   and has the reviewer agent check it. Or build it yourself to the same rules.
+2. Move the card to In progress on the board. In Claude Code: `/story PRF-<number>` (Claude reads the
+   issue) or `/story` with the pasted story. Claude implements it, runs lint and tests, and has the
+   reviewer agent check it. Or build it yourself to the same rules.
 3. Read the diff yourself, then commit: `PRF-<number>: <what changed>`.
 4. Push and open a PR into the feature branch (not `main`). Fill in the template; one teammate approves.
 5. Feature branches merge into `main` through a PR at milestones. Nobody commits to `main` directly.

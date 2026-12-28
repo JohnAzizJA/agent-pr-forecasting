@@ -1,13 +1,18 @@
 ---
 name: story
-description: Implement one PRF Jira story exactly to its acceptance criteria, then have the reviewer agent check it.
+description: Implement one PRF story (a GitHub issue on the project board) exactly to its acceptance criteria, then have the reviewer agent check it.
 disable-model-invocation: true
-argument-hint: "[pasted Jira story with acceptance criteria]"
+argument-hint: "[PRF-<number>, or the pasted story with acceptance criteria]"
 ---
 
 Implement this story. Its acceptance criteria are the definition of done: nothing more, nothing less.
 
 $ARGUMENTS
+
+If only a key like `PRF-28` is given, read the story from its issue (title starts with `PRF-28:`):
+`gh issue list --search "PRF-28: in:title" --state all --json number,title` then
+`gh issue view <number> --json title,body,labels,assignees`. Do not change the issue or the project
+board unless the user asks.
 
 ## Steps
 1. Check the branch with `git branch --show-current` and the tree with `git status`, as `rules/git.md`

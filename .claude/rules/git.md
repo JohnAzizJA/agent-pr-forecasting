@@ -10,7 +10,8 @@ branches. Most of these commands are also blocked in `settings.json`; the rest a
   `feature/app`, and `feature/ai-debt` (if time allows). `feature/hotspots` and `feature/rework` are
   retired and deleted (`feature/rework` is kept as the tag `archive/feature-rework`): the correction
   forecast replaces both.
-- One **story branch** per Jira story, created from its feature branch: `PRF-<number>-<short-name>`,
+- One **story branch** per story (a `PRF-<number>` issue on the GitHub Project), created from its
+  feature branch: `PRF-<number>-<short-name>`,
   e.g. `PRF-28-corpus-human-corrections`.
 - Story branches merge back into their feature branch through a PR. A feature branch merges into `main`
   through a PR when it reaches a working milestone. Nobody commits to `main` directly.
