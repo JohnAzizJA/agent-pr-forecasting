@@ -71,8 +71,9 @@ skill.
    Report within-agent results: the agent alone already reaches ROC-AUC 0.760 for corrections.
 6. **Ask before** downloading large tables, running long jobs, adding a dependency, calling the GitHub
    API at scale, or calling an LLM on more than a small sample.
-7. **You never commit, push, merge or switch branches, and you never fetch Jira.** The user handles git
-   and pastes the story. See `rules/git.md`.
+7. **You never commit, push, merge or switch branches.** The user handles git. Stories live in the
+   GitHub Project (not Jira, retired 2026-12-28); you read a story's issue, but change issues or the
+   project only when the user asks. See `rules/git.md`.
 
 ## Where things live
 
@@ -117,8 +118,11 @@ The `reviewer` agent reviews a finished story with fresh context, before the use
 - When unsure, check the data or the code; do not guess.
 
 ## Workflow
-- The user starts each story with `/story` and the pasted Jira story (project PRF). The acceptance
-  criteria are the definition of done: nothing more, nothing less.
+- Stories are issues titled `PRF-<number>: <summary>` in this repository, tracked on the GitHub Project
+  "Agent PR Forecasting" (`gh project view 2 --owner JohnAzizJA`; Status field: Backlog, Ready,
+  In progress, In review, Done). Epics are `epic: <name>` labels.
+- The user starts each story with `/story PRF-<number>` (or a pasted story). The acceptance criteria are
+  the definition of done: nothing more, nothing less.
 - One session = one story. Context auto-compacts at 250k tokens (`settings.json`); if a session is
   getting long, finish the story and start fresh rather than carrying old context.
 - Commands: `make install`, `make lint`, `make format`, `make test`, `make new-model NAME=<name>`,

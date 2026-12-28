@@ -214,7 +214,7 @@ turns. If a session's log starts with an API reply before any prompt, that reply
 ### Consent
 
 The usage coach uses a teammate's logs only with their agreement (`.claude/rules/security.md`). All five
-teammates agreed before any logs were used; the agreement is recorded on PRF-77 in Jira.
+teammates agreed before any logs were used; the agreement is recorded on PRF-77 (first in Jira, now the PRF-77 issue).
 
 Known limits, for later kit stories: the hooks run as `python ...`, which machines with only `python3`
 do not have; the `$comment` key in `settings.json` and the `#` comment line in `.mdc` front matter are
